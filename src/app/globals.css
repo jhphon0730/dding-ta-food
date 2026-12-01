@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+/* 띵타운 라이트 모드 색 (흰 배경 + 따뜻한 카드 + emerald) */
+:root {
+  color-scheme: light;
+  --canvas: #ffffff;
+  --card: #faf9f5;
+  --subtle: rgb(100 116 139 / 0.07);
+  --field: #ffffff;
+  --line: rgb(226 232 240 / 0.9);
+  --fg: #1e293b;
+  --muted: #64748b;
+  --accent: #059669;
+  --accent-subtle: rgb(16 185 129 / 0.12);
+  --success: #059669;
+  --success-subtle: rgb(16 185 129 / 0.12);
+  --danger: #dc2626;
+  --attention: #b45309;
+  --attention-subtle: rgb(245 158 11 / 0.12);
+  --neutral: rgb(100 116 139 / 0.1);
+  --tab-active: #059669;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-card: var(--card);
+  --color-subtle: var(--subtle);
+  --color-field: var(--field);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-subtle: var(--accent-subtle);
+  --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
+  --color-danger: var(--danger);
+  --color-attention: var(--attention);
+  --color-attention-subtle: var(--attention-subtle);
+  --color-neutral: var(--neutral);
+  --color-tab-active: var(--tab-active);
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Consolas, monospace;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--fg);
+}
+
+input[type="number"] {
+  appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button {
+  display: none;
+}
+select option {
+  background: var(--field);
+}
