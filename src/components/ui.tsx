@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { CROPS, DISHES } from "@/lib/data";
 
 export const fmt = (n: number) => (Math.round(n) || 0).toLocaleString("ko-KR"); // || 0: -0 표시 방지
 
@@ -55,8 +56,38 @@ export function ItemIcon({ name, tile = "border-line bg-white", size = "size-9" 
   );
 }
 
+/** 요리 아이콘. 마우스를 올리거나 포커스하면 레시피 재료가 뜬다 */
 export function DishIcon({ name, tier, size }: { name: string; tier: string; size?: string }) {
-  return <ItemIcon name={name} tile={TIER_STYLE[tier]?.tile} size={size} />;
+  const [at, setAt] = useState<CSSProperties | null>(null);
+  const dish = DISHES.find((d) => d.name === name);
+  const rows = dish
+    ? [...CROPS.filter((c) => dish.bases[c.id]).map((c) => [`${c.name} 베이스`, dish.bases[c.id]!] as const), ...Object.entries(dish.items)]
+    : [];
+  // 표(overflow-x-auto) 안에서도 잘리지 않게 화면 기준(fixed)으로 띄운다. 아래 공간이 모자라면 위로
+  const show = (e: { currentTarget: HTMLElement }) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const left = Math.max(8, Math.min(r.left, innerWidth - 248));
+    setAt(r.bottom + 300 > innerHeight ? { left, bottom: innerHeight - r.top + 6 } : { left, top: r.bottom + 6 });
+  };
+  const hide = () => setAt(null);
+  return (
+    <span tabIndex={0} aria-label={`${name} 재료`} className="inline-flex rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
+      onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}>
+      <ItemIcon name={name} tile={TIER_STYLE[tier]?.tile} size={size} />
+      {at && dish && (
+        <span role="tooltip" style={at} className="fixed z-40 w-60 rounded-xl border border-line bg-white p-3 text-left text-xs font-normal text-fg shadow-xl">
+          <span className="mb-2 block font-bold">{name} 재료</span>
+          {rows.map(([n, q]) => (
+            <span key={n} className="flex items-center gap-2 py-0.5">
+              <ItemIcon name={n} size="size-7" />
+              <span className="flex-1">{n}</span>
+              <span className="font-mono font-bold">×{q}</span>
+            </span>
+          ))}
+        </span>
+      )}
+    </span>
+  );
 }
 
 export function Box({ title, right, info, children, className = "" }: {
