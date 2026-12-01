@@ -2,7 +2,7 @@ import { cropYield, gatherStats, saleMultiplier, seasonInfo, type Inputs } from 
 import { CROPS, CROPS_PER_BASE, DISHES, ENGRAVES, HOE, INGREDIENT_GROUPS, SKILLS, STAMINA_PER_GATHER, type EngraveId, type SkillId } from "@/lib/data";
 import type { ReactNode } from "react";
 import { HOW_ITEMS, HOW_PRICES, HOW_SEEDS, HOW_SKILLS } from "./HowItWorks";
-import { Box, Checkbox, DishIcon, InfoTip, ItemIcon, Note, NumberInput, Segmented, Select, TIER_STYLE, fmt } from "./ui";
+import { Box, Checkbox, DishIcon, InfoTip, ItemIcon, Note, NumberInput, Segmented, Select, StackInput, TIER_STYLE, fmt, stacks } from "./ui";
 
 export type Update = (fn: (draft: Inputs) => void) => void;
 type Props = { inp: Inputs; update: Update };
@@ -98,8 +98,8 @@ export function ItemsPanel({ inp, update }: Props) {
                     options={[[false, "구매"], [true, "직접 수급"]]}
                   />
                   <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
-                    <MiniField label="보유">
-                      <NumberInput label={`${name} 보유`} className="w-full" value={it.owned} onChange={(v) => set((i) => { i.owned = v ?? 0; })} />
+                    <MiniField label={it.owned >= 64 ? `보유 · 총 ${fmt(it.owned)}개` : "보유"}>
+                      <StackInput label={`${name} 보유`} value={it.owned} onChange={(v) => set((i) => { i.owned = v; })} />
                     </MiniField>
                     <MiniField label={it.selfSupply ? "최대 수급" : "최대 구매"}>
                       <NumberInput
@@ -206,15 +206,15 @@ export function SeedsPanel({ inp, update }: Props) {
                   <span className="rounded-full bg-neutral px-2 font-mono text-[11px] font-bold text-muted">씨앗 1개 → 작물 {y.toFixed(2)}개</span>
                 </div>
                 <div className="mt-3 space-y-2">
-                  <MiniField label="보유 씨앗">
-                    <NumberInput label={`${c.name} 씨앗`} className="w-full" value={inp.seeds[c.id]} onChange={(v) => update((s) => { s.seeds[c.id] = v ?? 0; })} />
+                  <MiniField label={inp.seeds[c.id] >= 64 ? `보유 씨앗 · 총 ${fmt(inp.seeds[c.id])}개` : "보유 씨앗"}>
+                    <StackInput label={`${c.name} 씨앗`} value={inp.seeds[c.id]} onChange={(v) => update((s) => { s.seeds[c.id] = v; })} />
                   </MiniField>
-                  <MiniField label="보유 베이스">
-                    <NumberInput label={`${c.name} 베이스`} className="w-full" value={inp.bases[c.id]} onChange={(v) => update((s) => { s.bases[c.id] = v ?? 0; })} />
+                  <MiniField label={inp.bases[c.id] >= 64 ? `보유 베이스 · 총 ${fmt(inp.bases[c.id])}개` : "보유 베이스"}>
+                    <StackInput label={`${c.name} 베이스`} value={inp.bases[c.id]} onChange={(v) => update((s) => { s.bases[c.id] = v; })} />
                   </MiniField>
                 </div>
                 <div className="mt-2 text-center font-mono text-[11px] text-muted">
-                  {inp.seeds[c.id] > 0 && `씨앗으로 베이스 약 ${fmt((inp.seeds[c.id] * y) / CROPS_PER_BASE)}개`}
+                  {inp.seeds[c.id] > 0 && `씨앗으로 베이스 약 ${stacks((inp.seeds[c.id] * y) / CROPS_PER_BASE)}`}
                 </div>
               </div>
             );

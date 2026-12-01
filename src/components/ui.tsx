@@ -81,10 +81,10 @@ export function Box({ title, right, info, children, className = "" }: {
 /** 마우스를 올리거나 키보드로 포커스하면 계산 방식 설명이 뜨는 작은 버튼 */
 export function InfoTip({ children, align = "left" }: { children: ReactNode; align?: "left" | "right" }) {
   return (
-    <div className="group relative inline-flex">
+    <div className="group relative inline-flex shrink-0">
       <button
         type="button"
-        className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-semibold text-muted transition-colors hover:border-emerald-500/40 hover:text-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
+        className="inline-flex items-center gap-1 rounded-full whitespace-nowrap border border-line bg-white px-2 py-0.5 text-[11px] font-semibold text-muted transition-colors hover:border-emerald-500/40 hover:text-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
       >
         <span aria-hidden className="grid size-3.5 place-items-center rounded-full bg-slate-400 text-[9px] font-bold text-white group-hover:bg-emerald-500">?</span>
         계산 방식
@@ -152,6 +152,21 @@ export function NumberInput({ value, onChange, placeholder, className = "w-24", 
         if (Number.isFinite(n)) onChange(Math.max(min, n));
       }}
     />
+  );
+}
+
+/** 개수를 셋(64개)과 낱개로 나눠 입력. 낱개에 64 이상을 넣으면 셋으로 올라간다 */
+export function StackInput({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+  const n = Math.max(0, Math.floor(value));
+  const sets = Math.floor(n / 64);
+  const rest = n % 64;
+  return (
+    <div className="flex items-center gap-1 text-[11px] font-semibold text-muted">
+      <NumberInput label={`${label} 셋`} className="w-full min-w-0" value={sets} onChange={(v) => onChange(Math.floor(v ?? 0) * 64 + rest)} />
+      <span>셋</span>
+      <NumberInput label={`${label} 낱개`} className="w-full min-w-0" value={rest} onChange={(v) => onChange(sets * 64 + Math.floor(v ?? 0))} />
+      <span>개</span>
+    </div>
   );
 }
 

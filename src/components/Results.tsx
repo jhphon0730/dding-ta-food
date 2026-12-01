@@ -97,9 +97,9 @@ export function Results({ inp, r }: { inp: Inputs; r: Result }) {
                   {c.name}
                 </div>
               </td>
-              <td>{fmt(c.basesNeeded)}</td>
-              <td>{fmt(c.ownedBasesUsed)}</td>
-              <td>{fmt(c.ownedSeedsUsed)}</td>
+              <td>{fmt(c.basesNeeded)}<div className="text-xs text-muted">{stacks(c.basesNeeded)}</div></td>
+              <td>{fmt(c.ownedBasesUsed)}<div className="text-xs text-muted">{stacks(c.ownedBasesUsed)}</div></td>
+              <td>{fmt(c.ownedSeedsUsed)}<div className="text-xs text-muted">{stacks(c.ownedSeedsUsed)}</div></td>
               <td className="font-semibold">{fmt(c.collect)}<div className="text-xs font-normal text-muted">{stacks(c.collect)}</div></td>
               <td className="text-muted">≈ {fmt(c.bonusBases)}</td>
             </tr>
@@ -138,7 +138,7 @@ export function Results({ inp, r }: { inp: Inputs; r: Result }) {
                       {i.name}
                     </div>
                   </td>
-                  <td>{fmt(i.fromOwned)}</td>
+                  <td>{fmt(i.fromOwned)}<div className="text-xs text-muted">{stacks(i.fromOwned)}</div></td>
                   <td className="font-bold">{fmt(i.gather)}<div className="text-xs font-normal text-muted">{stacks(i.gather)}</div></td>
                 </tr>
               ))}
@@ -169,7 +169,7 @@ export function Results({ inp, r }: { inp: Inputs; r: Result }) {
         )}
         {kept.length > 0 && (
           <Note>
-            보관 (판매 체크 안 함 또는 가격 없음): {kept.map((i) => `${i.name} ${fmt(i.leftover)}개`).join(", ")}
+            보관 (판매 체크 안 함 또는 가격 없음): {kept.map((i) => `${i.name} ${stacks(i.leftover)}`).join(", ")}
           </Note>
         )}
       </Box>

@@ -76,15 +76,16 @@ export default function Calculator() {
   return (
     <>
       <header className="sticky top-0 z-10 border-b border-line bg-canvas/80 backdrop-blur">
-        <div className="mx-auto flex max-w-[1400px] items-center gap-4 px-4 py-3">
-          <div className="shrink-0 leading-tight">
+        <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+          <div className="mr-auto shrink-0 leading-tight lg:mr-0">
             <div className="flex items-center gap-2">
               <span className="text-base font-extrabold">띵타 요리</span>
               <span className="rounded-md border border-rose-500/30 bg-rose-500/10 px-1.5 font-mono text-[10px] font-bold text-rose-600">v0.3</span>
             </div>
             <div className="text-[11px] text-muted">비공식 계산기</div>
           </div>
-          <nav className="mx-auto flex gap-1 overflow-x-auto" aria-label="입력">
+          {/* 좁은 화면에서는 탭이 버튼들 아래 한 줄을 통째로 쓴다 */}
+          <nav className="order-last flex w-full gap-1 overflow-x-auto lg:order-none lg:mx-auto lg:w-auto" aria-label="입력">
             {tabs.map((t) => (
               <button
                 key={t.id}
