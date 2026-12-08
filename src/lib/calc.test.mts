@@ -1,7 +1,7 @@
 // 실행: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cropYield, defaultInputs, recommend, saleMultiplier, seasonInfo, type Inputs } from "./calc.ts";
+import { cropYield, defaultInputs, recommend, saleMultiplier, seasonInfo, upgradeOptions, type Inputs } from "./calc.ts";
 import { CROPS, CROPS_PER_BASE, DISHES } from "./data.ts";
 import { exportInputs, normalizeInputs } from "./storage.ts";
 
@@ -200,4 +200,154 @@ test("추천 결과는 재료·씨앗 제약을 지킨다", () => {
   }
   assert.ok(r.totals.collect <= r.totals.collectCap + CROPS.length); // 올림 오차
   console.log(r.dishes.map((d) => `${d.name} ${d.count}`).join(", "), "| 순수익", Math.round(r.totals.net));
+});
+
+test("업그레이드 추천: 기대 비용 = 1회 비용 ÷ 확률, 회수 기간 짧은 순", () => {
+  const inp = userScenario(); // 괭이 9강, 돈 좀 벌어볼까 LV9
+  Object.assign(inp.upgradePrices, { lifeLow: 1000, lifeMid: 5000, lifeHigh: 20000, contract: 2000 });
+  for (const id of Object.keys(inp.upgradePrices.stones) as (keyof typeof inp.upgradePrices.stones)[]) {
+    inp.upgradePrices.stones[id] = { rough: 1, neat: 1, fine: 1 };
+  }
+  const t0 = Date.now();
+  const ups = upgradeOptions(inp);
+  console.log(`업그레이드 ${ups.length}개 ${Date.now() - t0}ms`);
+  const hoe = ups.find((u) => u.kind === "강화")!;
+  // 10강: 하급 8, 중급 4, 상급 3, 루비 10(거래 불가라 G에서 빠짐), 500,000 G, 10% → 기대 비용 = 1회 ÷ 10%
+  near(hoe.onceCost!, 8 * 1000 + 4 * 5000 + 3 * 20000 + 500_000);
+  near(hoe.cost!, hoe.onceCost! * 10);
+  near(hoe.rubies, 100);
+  const money = ups.find((u) => u.name.startsWith("돈 좀 벌어볼까?"))!;
+  near(money.cost!, 15e6 + 100 * 2 * 11_250);
+  assert.equal(money.sp, 100);
+  assert.ok(money.gainPerDay > 0, "판매가가 오르면 수익이 늘어야 함");
+  // 각인은 1단계씩만
+  assert.deepEqual(ups.filter((u) => u.kind === "각인").map((u) => u.name).sort(),
+    ["금 가루 탐색 1레벨", "농부 룰렛 1레벨", "씨앗 행운 1레벨", "원두 행운 1레벨", "이슬 탐색 1레벨", "작물 상자 1레벨"]);
+  const days = ups.map((u) => u.paybackDays ?? Infinity);
+  assert.deepEqual(days, [...days].sort((a, b) => a - b));
+  // 가격을 모르면 비용 null, 회수 기간 null
+  inp.upgradePrices.lifeLow = null;
+  const h2 = upgradeOptions(inp).find((u) => u.kind === "강화")!;
+  assert.equal(h2.cost, null);
+  assert.equal(h2.paybackDays, null);
+  assert.ok(h2.missing.includes("하급 라이프스톤"));
+});
+
+test("시세에 돈 좀 벌어볼까가 반영돼 있어도 다음 레벨의 수익 증가를 계산한다", () => {
+  const inp = userScenario();
+  inp.priceIncludesMoney = true;
+  const money = upgradeOptions(inp).find((u) => u.name.startsWith("돈 좀 벌어볼까?"))!;
+  assert.ok(money.gainPerDay > 0);
+});
+
+test("각인석은 각인 종류별 가격으로 기대 G가 싼 것, 같으면 기대 루비가 적은 것을 고른다", () => {
+  const inp = userScenario(); // 괭이 9강 → 농부 룰렛(Rare) 5레벨 가능
+  inp.engraves.roulette = 4;
+  inp.upgradePrices.contract = 0;
+  const roulette5 = () => upgradeOptions(inp).find((u) => u.name === "농부 룰렛 4 → 5레벨")!;
+  // Rare 골드: 투박 100K(10%) → 1M, 단정 200K(20%) → 1M, 정교 300K(30%) → 1M. 각인석이 공짜면 모두 1M
+  inp.upgradePrices.stones.roulette = { rough: 0, neat: 0, fine: 0 };
+  let u = roulette5();
+  near(u.cost!, 1_000_000);
+  assert.equal(u.pct, 30); // 기대 루비: 투박 30, 단정 25, 정교 23.3 → 정교
+  near(u.rubies, 700 / 30);
+  // 정교한 각인석이 비싸면 단정한 각인석
+  inp.upgradePrices.stones.roulette.fine = 300_000;
+  u = roulette5();
+  assert.equal(u.pct, 20);
+  near(u.cost!, 1_000_000);
+  // 다른 각인의 각인석 가격은 영향이 없다
+  inp.upgradePrices.stones.seedLuck = { rough: 0, neat: 0, fine: 0 };
+  assert.equal(roulette5().pct, 20);
+  // 가격을 모르면 그 각인 이름으로 알려 준다
+  inp.upgradePrices.stones.roulette = { rough: null, neat: null, fine: null };
+  assert.ok(roulette5().missing.includes("농부 룰렛 정교한 각인석"));
+});
+
+test("금 가루는 보유량과 상관없이 늘어난 확률 × 가장 많이 만드는 황금 요리 가격으로 매긴다", () => {
+  const inp = userScenario(); // 괭이 9강 (금 가루 6%), 하루 스태미나 3000 = 채집 600번
+  inp.goldDust = 0; // 보유량은 무시해야 함
+  const top = recommend({ ...inp, goldDust: null }).dishes.reduce((a, d) => (d.count > a.count ? d : a));
+  const bulk = DISHES.find((d) => d.name === top.name)!.bulk;
+  const gold = upgradeOptions(inp).find((u) => u.name === "금 가루 탐색 1레벨")!; // +1%
+  near(gold.goldPerDay, 600 * 0.01);
+  near(gold.goldDishesPerDay, 6 * bulk);
+  assert.equal(gold.goldDish, top.name);
+  near(gold.gainPerDay, 6 * bulk * top.unitRevenue); // 씨앗 수는 그대로라 금 가루 몫만
+});
+
+test("커피: 원두·가루와 손님 판매", async () => {
+  const { coffeePlan, coffeeRecipe, COFFEES } = await import("./barista.ts");
+  const inp = defaultInputs();
+  inp.staminaPerDay = 3000; // 채집 600번
+  inp.hoe = 15; // 두더지 10%
+  inp.barista.beanLuck = 4; // 100% 원두 +2
+  const p = coffeePlan(inp);
+  near(p.powder, 600 * 0.1 * 5.5); // 330
+  // 재료비 0이면 레어 6종 모두 인스턴트(가루 3 × 2,000 = 6,000)보다 낫다
+  const rare = COFFEES.filter((x) => x.grade === 0);
+  near(p.grades[0].value, rare.reduce((s, x) => s + x.price - 6000, 0) / 6);
+  near(p.grades[0].cups, 1); // 샐리 1잔
+  assert.equal(p.grades[1].cups, 0); // 빈센트 미해금
+  near(p.total, p.grades[0].value + 330 * 2000);
+  // 레시피: 블랙 커피 = 머그컵 1/3 + 뜨거운 큐브 2(마그마 8) + 검정 분말 3(먹물 12)
+  const black = coffeeRecipe(COFFEES[0]);
+  near(black["마그마 블록"], 8);
+  near(black["먹물 주머니"], 12);
+  near(black["네더 석영"], 16 / 3);
+  // 가루가 모자라면 가루당 더 버는 등급부터, 잔수는 가루 한도까지
+  inp.staminaPerDay = 50; // 채집 10번 → 가루 5.5
+  inp.barista.pro = 3;
+  inp.barista.slots = 5;
+  const q = coffeePlan(inp);
+  const used = q.grades.reduce((s, g) => s + g.cups * g.powderPerCup, 0);
+  near(used, 5.5);
+  near(q.instant, 0);
+});
+
+test("플로리스트: 이슬 → 꽃 → 향장품", async () => {
+  const { floristPlan } = await import("./barista.ts");
+  const inp = defaultInputs();
+  inp.staminaPerDay = 3000;
+  assert.equal(floristPlan(inp).flowers, 0); // 입문 전에는 이슬 없음
+  inp.florist = { intro: 4, scent: 5, beauty: 0, dewFind: 4 }; // 5% · 주입 5회
+  const f = floristPlan(inp);
+  near(f.dew, 30);
+  near(f.flowers, 6);
+  // 재료비 0(자홍색 염료만 50): 향장품이 꽃보다 비싸서 모두 향장품
+  const expected = 0.7 * 108_000 + 0.27 * 270_000 + 0.03 * 1_080_000 - 50 / 5;
+  near(f.perFlower, expected);
+  // 재료가 비싸면 꽃 그대로 판다
+  inp.materials["네더 사마귀 블록"] = 10_000;
+  assert.ok(floristPlan(inp).rows[0].stars[0].make === false);
+  // 저장값 복원: 범위 밖 레벨은 기본값
+  const back = normalizeInputs({ ...inp, florist: { intro: 9, scent: 5, beauty: 0, dewFind: 4 } });
+  assert.equal(back.florist.intro, 0);
+  assert.equal(back.materials["네더 사마귀 블록"], 10_000);
+});
+
+test("업그레이드: 커피·플로리스트 스킬·각인과 괭이 두더지 확률", async () => {
+  const { coffeePlan, floristPlan } = await import("./barista.ts");
+  const inp = defaultInputs();
+  inp.staminaPerDay = 3000;
+  inp.hoe = 8; // 두더지 1% → 9강 3%
+  inp.florist.intro = 1;
+  inp.upgradePrices = { ...inp.upgradePrices, lifeLow: 0, lifeMid: 0, lifeHigh: 0, contract: 0 };
+  const ups = upgradeOptions(inp);
+  const hoe = ups.find((u) => u.kind === "강화")!;
+  const next = structuredClone(inp);
+  next.hoe = 9;
+  near(hoe.coffeePerDay, coffeePlan(next).total - coffeePlan(inp).total);
+  assert.ok(hoe.coffeePerDay > 0);
+  // 새 후보: 커피·플로리스트 스킬, 원두 행운·이슬 탐색 각인 (최소 강화 충족분)
+  for (const name of ["커피값이 밥값 LV0 → LV1", "프로 바리스타 LV0 → LV1", "플로리스트 입문 LV1 → LV2", "아름다움의 극치 LV0 → LV1", "원두 행운 1레벨", "이슬 탐색 1레벨"]) {
+    assert.ok(ups.some((u) => u.name === name), name);
+  }
+  const intro = ups.find((u) => u.name === "플로리스트 입문 LV1 → LV2")!;
+  const f2 = structuredClone(inp);
+  f2.florist.intro = 2;
+  near(intro.floristPerDay, floristPlan(f2).total - floristPlan(inp).total);
+  near(intro.gainPerDay, intro.floristPerDay); // 요리 수익은 그대로
+  // 각인석 가격도 새 각인에 따로 있다
+  assert.deepEqual(inp.upgradePrices.stones.beanLuck, { rough: null, neat: null, fine: null });
 });

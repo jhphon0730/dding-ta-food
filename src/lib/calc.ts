@@ -1,9 +1,10 @@
 import { solve, type Coefficients, type Constraint } from "yalps";
 import {
-  CROPS, CROPS_PER_BASE, DISHES, EDIBLE_PER_GOLD, ENGRAVES, GIANT_MULTIPLIER, HOE, INGREDIENTS,
-  NPC_ASK, PRICE_CHANGE_DAYS, SKILLS, STACK, STAMINA_PER_GATHER,
-  type CropId, type EngraveId, type SkillId,
+  ABILITY_STONES_PER_SP, CONTRACTS_PER_ENGRAVE_LEVEL, CROPS, CROPS_PER_BASE, DISHES, EDIBLE_PER_GOLD, ENGRAVE_GOLD,
+  ENGRAVE_STONES, ENGRAVES, GIANT_MULTIPLIER, HOE, HOE_ENHANCE, INGREDIENTS, NPC_ASK, PRICE_CHANGE_DAYS, SKILLS, STACK,
+  STAMINA_PER_GATHER, type CropId, type EngraveId, type EngraveStoneId, type SkillId,
 } from "./data.ts";
+import { BEAN_LUCK, COFFEE_SKILLS, DEW_FIND, FLORIST_SKILLS, coffeePlan, defaultSideline, floristPlan, type SidelineInputs } from "./barista.ts";
 
 export type ItemInput = {
   owned: number;
@@ -30,7 +31,22 @@ export type Inputs = {
   bases: Record<CropId, number>;
   prices: Record<string, number | null>; // 황금 요리 현재 시세, null = 만들지 않음
   items: Record<string, ItemInput>;
+  upgradePrices: UpgradePrices;
+} & SidelineInputs; // 커피·향장품 탭 (barista.ts)
+
+/** 업그레이드 재료 1개 가격 (G). null = 모름. 루비는 거래 불가라 가격이 없고 개수만 따로 센다 */
+export type UpgradePrices = {
+  lifeLow: number | null; // 하급 라이프스톤
+  lifeMid: number | null;
+  lifeHigh: number | null;
+  contract: number | null; // 번영의 영혼 계약서
+  abilityStone: number | null; // 어빌리티 스톤
+  stones: Record<UpgradeEngraveId, Record<EngraveStoneId, number | null>>; // 각인석은 각인 종류마다 가격이 다름
 };
+
+/** 업그레이드 탭에서 다루는 각인: 요리(씨앗·금 가루) + 커피·플로리스트 */
+export const UPGRADE_ENGRAVES = { ...ENGRAVES, beanLuck: BEAN_LUCK, dewFind: DEW_FIND };
+export type UpgradeEngraveId = keyof typeof UPGRADE_ENGRAVES;
 
 const zeroCrops = (): Record<CropId, number> => ({ tomato: 0, onion: 0, garlic: 0 });
 
@@ -53,6 +69,12 @@ export function defaultInputs(): Inputs {
     items: Object.fromEntries(
       INGREDIENTS.map((n) => [n, { owned: 0, bid: null, ask: NPC_ASK[n] ?? null, maxBuy: null, sell: true, selfSupply: false }]),
     ),
+    upgradePrices: {
+      lifeLow: null, lifeMid: null, lifeHigh: null, contract: null,
+      abilityStone: 11_250, // 코룸·리프톤·세렌트 주괴 로니 매도가 합 (docs/cooking-data.md 8.0)
+      stones: Object.fromEntries(Object.keys(UPGRADE_ENGRAVES).map((id) => [id, { rough: null, neat: null, fine: null }])) as UpgradePrices["stones"],
+    },
+    ...defaultSideline(),
   };
 }
 
@@ -82,6 +104,7 @@ export function gatherStats(inp: Inputs) {
   const goldPerGather = pct(HOE.goldPct[lv] + ENGRAVES.goldFind.pct[e.goldFind]);
   return {
     seedsPerGather,
+    goldPerGather,
     basesPerSeed: basesPerGather / seedsPerGather,
     goldPerSeed: goldPerGather / seedsPerGather,
   };
@@ -339,4 +362,144 @@ export function seasonInfo(now: Date) {
   for (let i = 0; !start; i--) { const d = at3(i); if (d && d <= now) start = d; }
   for (let i = 0; !end; i++) { const d = at3(i); if (d && d > now) end = d; }
   return { start, end, daysLeft: Math.max(1, Math.ceil((end.getTime() - now.getTime()) / 86_400_000)) };
+}
+
+export type Upgrade = {
+  kind: "강화" | "각인" | "전문가";
+  name: string;
+  pct: number; // 1회 성공 확률 %
+  onceCost: number | null; // 1회 비용 (G, 루비 제외). 가격 모르는 재료가 있으면 null
+  cost: number | null; // 성공까지 기대 비용 (G) = 1회 비용 ÷ 확률 (실패하면 재료만 사라지므로)
+  rubies: number; // 성공까지 기대 루비 = 1회 루비 ÷ 확률 (거래 불가라 G 비용에 넣지 않음)
+  missing: string[]; // 가격을 넣어야 하는 재료
+  sp: number; // 필요 스킬 포인트 (G로 바꿀 수 없어 비용에 넣지 않음)
+  detail: string; // 1회 재료
+  gainPerDay: number; // 하루 순수익 증가 (기대값) = 씨앗·판매가 증가분 + 금 가루 증가분 + 커피·플로리스트 증가분
+  coffeePerDay: number; // 그중 커피 하루 수익 증가
+  floristPerDay: number; // 그중 플로리스트 하루 수익 증가
+  goldPerDay: number; // 하루 금 가루 증가 (기대값)
+  goldDishesPerDay: number; // 늘어난 금 가루로 더 만드는 황금 요리 (goldDish 기준)
+  goldDish: string | null; // 금 가루 가치를 매기는 요리 = 지금 추천에서 가장 많이 만드는 요리
+  paybackDays: number | null; // 원금 회수 일수. 비용을 모르거나 수익이 늘지 않으면 null
+};
+
+type Part = [qty: number, price: number | null, label: string];
+function priced(parts: Part[]) {
+  let cost = 0;
+  const missing: string[] = [];
+  for (const [q, p, label] of parts) {
+    if (q <= 0) continue;
+    if (p === null) missing.push(label);
+    else cost += q * p;
+  }
+  return { cost, missing, detail: parts.filter(([q]) => q > 0).map(([q, , l]) => (l === "골드" ? `${q.toLocaleString("ko-KR")} G` : `${l} ${q}`)).join(", ") };
+}
+
+/**
+ * 괭이 강화·각인·전문가 스킬을 각각 1단계만 올려 recommend()를 다시 돌리고, 늘어난 하루 순수익으로 원금 회수 기간을 구한다.
+ * 실패하면 재료만 사라지고 단계는 그대로(사용자 확인, 2026-12-08). 그래서 기대 비용 = 1회 비용 ÷ 확률
+ *
+ * 금 가루는 귀속·거래 불가라 보유량을 빼고(제한 없음으로) 돌리고, 확률 증가분은 따로 더한다:
+ * 하루 채집 횟수 × 늘어난 금 가루 확률 × 금 가루 1개로 만드는 개수(대량 제작) × 지금 가장 많이 만드는 황금 요리 1개 받는 금액
+ */
+export function upgradeOptions(inp: Inputs): Upgrade[] {
+  const up = inp.upgradePrices;
+  const flat = { ...structuredClone(inp), goldDust: null };
+  const baseResult = recommend(flat);
+  const base = baseResult.totals.net;
+  const top = baseResult.dishes.reduce<DishPlan | null>((a, d) => (!a || d.count > a.count ? d : a), null);
+  const topBulk = top ? DISHES.find((d) => d.name === top.name)!.bulk : 0;
+  const gathersPerDay = inp.staminaPerDay / STAMINA_PER_GATHER;
+  const baseGold = gatherStats(flat).goldPerGather;
+  const baseCoffee = coffeePlan(flat).total;
+  const baseFlorist = floristPlan(flat).total;
+  const out: Upgrade[] = [];
+  type Base = Omit<Upgrade, "gainPerDay" | "paybackDays" | "cost" | "onceCost" | "rubies" | "goldPerDay" | "goldDishesPerDay" | "goldDish" | "coffeePerDay" | "floristPerDay">;
+  const add = (u: Base, once: { cost: number; missing: string[] }, ruby: number, edit: (s: Inputs) => void) => {
+    const next = structuredClone(flat);
+    edit(next);
+    const goldPerDay = gathersPerDay * (gatherStats(next).goldPerGather - baseGold);
+    const goldDishesPerDay = goldPerDay * topBulk;
+    // 커피·플로리스트는 이미 하루 수익이라 그대로 더한다 (괭이 강화의 두더지 확률 등)
+    const coffeePerDay = coffeePlan(next).total - baseCoffee;
+    const floristPerDay = floristPlan(next).total - baseFlorist;
+    const gainPerDay = (inp.seasonDays > 0 ? (recommend(next).totals.net - base) / inp.seasonDays : 0) + goldDishesPerDay * (top?.unitRevenue ?? 0)
+      + coffeePerDay + floristPerDay;
+    const onceCost = once.missing.length ? null : once.cost;
+    const cost = onceCost === null ? null : (onceCost * 100) / u.pct;
+    out.push({
+      ...u, onceCost, cost, rubies: (ruby * 100) / u.pct, gainPerDay, coffeePerDay, floristPerDay, goldPerDay, goldDishesPerDay, goldDish: top?.name ?? null,
+      paybackDays: cost !== null && gainPerDay > 0.5 ? cost / gainPerDay : null,
+    });
+  };
+
+  if (inp.hoe < HOE.seedDrop.length) {
+    const i = inp.hoe; // i번째 = (i+1)강으로 올리는 비용
+    const h = HOE_ENHANCE;
+    const p = priced([
+      [h.low[i], up.lifeLow, "하급 라이프스톤"], [h.mid[i], up.lifeMid, "중급 라이프스톤"], [h.high[i], up.lifeHigh, "상급 라이프스톤"],
+      [h.ruby[i], 0, "루비"], [h.gold[i], 1, "골드"],
+    ]);
+    add({ kind: "강화", name: `세이지 괭이 ${i}강 → ${i + 1}강`, pct: h.pct[i], missing: p.missing, sp: 0, detail: p.detail }, p, h.ruby[i],
+      (s) => { s.hoe = i + 1; });
+  }
+
+  const engraveLevel = (s: Inputs, id: UpgradeEngraveId) =>
+    id === "beanLuck" ? s.barista.beanLuck : id === "dewFind" ? s.florist.dewFind : s.engraves[id];
+  for (const id of Object.keys(UPGRADE_ENGRAVES) as UpgradeEngraveId[]) {
+    const e = UPGRADE_ENGRAVES[id];
+    const cur = engraveLevel(inp, id);
+    const lv = cur + 1; // 1단계씩만
+    if (lv < e.pct.length && e.minHoe[lv - 1] <= inp.hoe) {
+      // 각인석 3종 중 기대 G 비용이 가장 싼 것, 같으면 기대 루비가 적은 것.
+      // 가격을 모두 아는 게 없으면 정교한 각인석 기준으로 빠진 가격을 보여 준다
+      const tries = (Object.keys(ENGRAVE_STONES) as EngraveStoneId[]).map((st) => {
+        const stone = ENGRAVE_STONES[st];
+        const p = priced([
+          [1, up.stones[id][st], `${e.name} ${stone.name}`], [lv * CONTRACTS_PER_ENGRAVE_LEVEL, up.contract, "번영의 영혼 계약서"],
+          [stone.ruby, 0, "루비"], [ENGRAVE_GOLD[e.grade][st], 1, "골드"],
+        ]);
+        return { ...p, pct: stone.pct, ruby: stone.ruby, expected: p.missing.length ? Infinity : (p.cost * 100) / stone.pct };
+      });
+      const best = tries.sort((a, b) =>
+        a.expected === b.expected || Math.abs(a.expected - b.expected) < 0.5 ? a.ruby / a.pct - b.ruby / b.pct : a.expected - b.expected)[0];
+      add({ kind: "각인", name: `${e.name} ${cur ? `${cur} → ` : ""}${lv}레벨`, pct: best.pct, missing: best.missing, sp: 0, detail: best.detail }, best, best.ruby,
+        (s) => {
+          if (id === "beanLuck") s.barista.beanLuck = lv;
+          else if (id === "dewFind") s.florist.dewFind = lv;
+          else s.engraves[id] = lv;
+        });
+    }
+  }
+
+  for (const id of Object.keys(SKILLS) as SkillId[]) {
+    const sk = SKILLS[id];
+    const lv = inp.skills[id];
+    if (lv >= sk.sp.length) continue;
+    const sp = sk.sp[lv];
+    const p = priced([[sp * ABILITY_STONES_PER_SP, up.abilityStone, "어빌리티 스톤"], [sk.gold[lv], 1, "골드"]]);
+    add({ kind: "전문가", name: `${sk.name} LV${lv} → LV${lv + 1}`, pct: 100, missing: p.missing, sp, detail: p.detail }, p, 0, (s) => {
+      s.skills[id] = lv + 1;
+      // 시세에 이미 '돈 좀 벌어볼까?'가 들어가 있으면 오른 비율만큼 시세를 올린다
+      if (id === "money" && s.priceIncludesMoney) {
+        const r = (1 + SKILLS.money.pct[lv + 1] / 100) / (1 + SKILLS.money.pct[lv] / 100);
+        for (const k of Object.keys(s.prices)) if (s.prices[k] !== null) s.prices[k] = s.prices[k]! * r;
+      }
+    });
+  }
+
+  // 커피·플로리스트 스킬 (계산에 효과가 있는 것만)
+  const sideSkills = [
+    ...Object.entries(COFFEE_SKILLS).map(([k, sk]) => ({ sk, lv: inp.barista[k as keyof Inputs["barista"]], set: (s: Inputs, v: number) => { s.barista[k as keyof Inputs["barista"]] = v; } })),
+    ...Object.entries(FLORIST_SKILLS).map(([k, sk]) => ({ sk, lv: inp.florist[k as keyof Inputs["florist"]], set: (s: Inputs, v: number) => { s.florist[k as keyof Inputs["florist"]] = v; } })),
+  ];
+  for (const { sk, lv, set } of sideSkills) {
+    if (lv >= sk.sp.length) continue;
+    const sp = sk.sp[lv];
+    const p = priced([[sp * ABILITY_STONES_PER_SP, up.abilityStone, "어빌리티 스톤"], [sk.gold[lv], 1, "골드"]]);
+    add({ kind: "전문가", name: `${sk.name} LV${lv} → LV${lv + 1}`, pct: 100, missing: p.missing, sp, detail: p.detail }, p, 0, (s) => set(s, lv + 1));
+  }
+
+  // 회수 기간이 짧은 순, 회수 불가·비용 모름은 뒤로 (하루 수익 큰 순)
+  return out.sort((a, b) => (a.paybackDays ?? Infinity) - (b.paybackDays ?? Infinity) || b.gainPerDay - a.gainPerDay);
 }

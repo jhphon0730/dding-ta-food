@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { defaultInputs, recommend, seasonInfo, type Inputs } from "@/lib/calc";
 import { exportInputs, normalizeInputs } from "@/lib/storage";
 import { CROPS, DISHES, INGREDIENTS } from "@/lib/data";
-import { ItemsPanel, PricesPanel, SeedsPanel, SkillsPanel, type Update } from "./InputPanels";
+import { ItemsPanel, PricesPanel, SeedsPanel, SkillsPanel, UpgradePanel, type Update } from "./InputPanels";
 import { Results } from "./Results";
+import { CoffeePanel, FloristPanel } from "./SidelinePanels";
 import { Counter } from "./ui";
 
 const KEY = "ddingta-calc-v1";
@@ -40,7 +41,7 @@ async function readFile(file: File): Promise<Inputs | null> {
   }
 }
 
-type Tab = "prices" | "items" | "seeds" | "skills";
+type Tab = "prices" | "items" | "seeds" | "skills" | "upgrades" | "coffee" | "florist";
 
 export default function Calculator() {
   const [inp, setInp] = useState<Inputs | null>(null);
@@ -69,6 +70,9 @@ export default function Calculator() {
     { id: "items", icon: "🧺", name: "재료", count: INGREDIENTS.filter((n) => inp.items[n].owned > 0).length },
     { id: "seeds", icon: "🌱", name: "씨앗·베이스", count: CROPS.reduce((s, c) => s + inp.seeds[c.id], 0) },
     { id: "skills", icon: "⚒️", name: "전문가·도구" },
+    { id: "upgrades", icon: "📈", name: "업그레이드" },
+    { id: "coffee", icon: "☕", name: "커피" },
+    { id: "florist", icon: "🌸", name: "플로리스트" },
   ];
   const season = seasonInfo(new Date());
   const day = (d: Date) => `${d.getMonth() + 1}월 ${d.getDate()}일`;
@@ -154,17 +158,20 @@ export default function Calculator() {
           </div>
         </section>
 
-        <div className="grid gap-6 xl:grid-cols-2">
+        {tab === "coffee" && <CoffeePanel inp={inp} update={update} />}
+        {tab === "florist" && <FloristPanel inp={inp} update={update} />}
+        {tab !== "coffee" && tab !== "florist" && <div className="grid gap-6 xl:grid-cols-2">
           <div className="min-w-0">
             {tab === "prices" && <PricesPanel inp={inp} update={update} />}
             {tab === "items" && <ItemsPanel inp={inp} update={update} />}
             {tab === "seeds" && <SeedsPanel inp={inp} update={update} />}
             {tab === "skills" && <SkillsPanel inp={inp} update={update} />}
+            {tab === "upgrades" && <UpgradePanel inp={inp} update={update} />}
           </div>
           <div className="min-w-0">
             <Results inp={inp} r={result} />
           </div>
-        </div>
+        </div>}
       </main>
     </>
   );

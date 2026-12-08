@@ -1,8 +1,8 @@
-import { cropYield, gatherStats, saleMultiplier, seasonInfo, type Inputs } from "@/lib/calc";
-import { CROPS, CROPS_PER_BASE, DISHES, ENGRAVES, HOE, INGREDIENT_GROUPS, SKILLS, STAMINA_PER_GATHER, type EngraveId, type SkillId } from "@/lib/data";
-import type { ReactNode } from "react";
-import { HOW_ITEMS, HOW_PRICES, HOW_SEEDS, HOW_SKILLS } from "./HowItWorks";
-import { Box, Checkbox, DishIcon, InfoTip, ItemIcon, Note, NumberInput, Segmented, Select, StackInput, TIER_STYLE, fmt, stacks } from "./ui";
+import { UPGRADE_ENGRAVES, cropYield, gatherStats, saleMultiplier, seasonInfo, upgradeOptions, type Inputs, type UpgradeEngraveId, type UpgradePrices } from "@/lib/calc";
+import { CROPS, CROPS_PER_BASE, DISHES, ENGRAVE_STONES, ENGRAVES, HOE, INGREDIENT_GROUPS, SKILLS, STAMINA_PER_GATHER, type EngraveId, type EngraveStoneId, type SkillId } from "@/lib/data";
+import { Fragment, useMemo, type ReactNode } from "react";
+import { HOW_ITEMS, HOW_PRICES, HOW_SEEDS, HOW_SKILLS, HOW_UPGRADES } from "./HowItWorks";
+import { Box, Checkbox, DishIcon, Empty, InfoTip, ItemIcon, Label, Note, NumberInput, Segmented, Select, StackInput, TIER_STYLE, Table, fmt, stacks } from "./ui";
 
 export type Update = (fn: (draft: Inputs) => void) => void;
 type Props = { inp: Inputs; update: Update };
@@ -165,7 +165,7 @@ function MaterialValue({ inp, name }: { inp: Inputs; name: string }) {
   );
 }
 
-function MiniField({ label, children }: { label: string; children: ReactNode }) {
+export function MiniField({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block">
       <span className="mb-1 block text-[11px] font-semibold text-muted">{label}</span>
@@ -174,7 +174,7 @@ function MiniField({ label, children }: { label: string; children: ReactNode }) 
   );
 }
 
-function StatCard({ icon, label, hint, children }: { icon: ReactNode; label: string; hint: string; children: ReactNode }) {
+export function StatCard({ icon, label, hint, children }: { icon: ReactNode; label: string; hint: string; children: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-line bg-white p-3 text-center">
       {typeof icon === "string"
@@ -271,7 +271,7 @@ const engraveOption: Record<EngraveId, (lv: number) => string> = {
 };
 
 /** 레벨을 고르는 카드: 이름, 설명, 레벨 막대, 현재 효과 */
-function LevelCard({ title, hint, level, max, effect, children }: {
+export function LevelCard({ title, hint, level, max, effect, children }: {
   title: string; hint?: string; level: number; max: number; effect: string; children: ReactNode;
 }) {
   const on = level > 0;
@@ -439,6 +439,94 @@ export function SkillsPanel({ inp, update }: Props) {
             onChange={(v) => update((s) => { s.priceIncludesMoney = v; })}
           />
         </div>
+      </Box>
+    </div>
+  );
+}
+
+const UPGRADE_PRICES: [Exclude<keyof UpgradePrices, "stones">, string][] = [
+  ["lifeLow", "하급 라이프스톤"], ["lifeMid", "중급 라이프스톤"], ["lifeHigh", "상급 라이프스톤"],
+  ["contract", "번영의 영혼 계약서"], ["abilityStone", "어빌리티 스톤"],
+];
+const KIND_TONE = { 강화: "attention", 각인: "accent", 전문가: "success" } as const;
+const days = (d: number) => (d < 1 ? `${(d * 24).toFixed(1)}시간` : d < 1000 ? `${d.toFixed(1)}일` : `${fmt(d)}일`);
+
+export function UpgradePanel({ inp, update }: Props) {
+  const ups = useMemo(() => upgradeOptions(inp), [inp]);
+  return (
+    <div className="space-y-4">
+      <Box title="업그레이드 재료 가격" right="1개 가격 (G) · 빈칸 = 모름" info={HOW_UPGRADES}>
+        <div className="grid grid-cols-2 gap-x-3 gap-y-2 px-4 pb-4 sm:grid-cols-3">
+          {UPGRADE_PRICES.map(([k, label]) => (
+            <MiniField key={k} label={label}>
+              <NumberInput label={label} className="w-full" placeholder="모름" value={inp.upgradePrices[k]}
+                onChange={(v) => update((s) => { s.upgradePrices[k] = v; })} />
+            </MiniField>
+          ))}
+        </div>
+        <Note>루비는 거래할 수 없어 G 비용에 넣지 않고, 아래 표에 성공까지 기대 루비 개수로 따로 보여 줍니다.</Note>
+      </Box>
+      <Box title="각인석 가격" right="각인 종류마다 다름 · 1개 가격 (G)">
+        <div className="px-4 pb-4">
+          <div className="grid grid-cols-[auto_repeat(3,minmax(0,1fr))] items-center gap-x-3 gap-y-2">
+            <span />
+            {(Object.keys(ENGRAVE_STONES) as EngraveStoneId[]).map((st) => (
+              <span key={st} className="text-[11px] font-semibold text-muted">
+                {ENGRAVE_STONES[st].name} ({ENGRAVE_STONES[st].pct}%, 루비 {ENGRAVE_STONES[st].ruby})
+              </span>
+            ))}
+            {(Object.keys(UPGRADE_ENGRAVES) as UpgradeEngraveId[]).map((id) => (
+              <Fragment key={id}>
+                <span className="text-xs font-bold whitespace-nowrap">{UPGRADE_ENGRAVES[id].name}</span>
+                {(Object.keys(ENGRAVE_STONES) as EngraveStoneId[]).map((st) => (
+                  <NumberInput key={st} label={`${UPGRADE_ENGRAVES[id].name} ${ENGRAVE_STONES[st].name} 가격`} className="w-full" placeholder="모름"
+                    value={inp.upgradePrices.stones[id][st]} onChange={(v) => update((s) => { s.upgradePrices.stones[id][st] = v; })} />
+                ))}
+              </Fragment>
+            ))}
+          </div>
+        </div>
+      </Box>
+      <Box title="원금 회수가 빠른 순" right={`괭이 ${inp.hoe}강 · 이번 시즌 ${inp.seasonDays}일 기준`}>
+        {ups.length === 0 ? <Empty>더 올릴 업그레이드가 없습니다.</Empty> : (
+          <Table head={["업그레이드", "확률", "기대 비용", "하루 수익 +", "회수 기간"]}>
+            {ups.map((u) => (
+              <tr key={u.name}>
+                <td>
+                  <div className="flex items-center gap-2 font-semibold whitespace-nowrap">
+                    <Label tone={KIND_TONE[u.kind]}>{u.kind}</Label>{u.name}
+                  </div>
+                  <div className="text-[11px] text-muted">1회: {u.detail}{u.sp > 0 && ` · 스킬 포인트 ${u.sp}`}</div>
+                </td>
+                <td>{u.pct}%</td>
+                <td>
+                  {u.cost === null
+                    ? <span className="text-[11px] font-sans text-attention" title={u.missing.join(", ")}>가격 필요: {u.missing.join(", ")}</span>
+                    : fmt(u.cost)}
+                  {u.pct < 100 && u.onceCost !== null && <div className="text-[11px] text-muted">1회 {fmt(u.onceCost)} ÷ {u.pct}%</div>}
+                  {u.rubies > 0 && <div className="text-[11px] text-muted">루비 약 {u.rubies.toFixed(1)}개</div>}
+                </td>
+                <td className={u.gainPerDay > 0.5 ? "text-success" : "text-muted"}>
+                  {u.gainPerDay > 0.5 ? `+${fmt(u.gainPerDay)}` : "0"}
+                  {u.goldPerDay > 0 && (
+                    <div className="text-[11px] text-muted">
+                      금 가루 +{u.goldPerDay.toFixed(1)}개{u.goldDish && ` → 황금 ${u.goldDish} +${u.goldDishesPerDay.toFixed(1)}개`}
+                    </div>
+                  )}
+                  {Math.abs(u.coffeePerDay) > 0.5 && <div className="text-[11px] text-muted">커피 {u.coffeePerDay > 0 ? "+" : ""}{fmt(u.coffeePerDay)}</div>}
+                  {Math.abs(u.floristPerDay) > 0.5 && <div className="text-[11px] text-muted">플로리스트 {u.floristPerDay > 0 ? "+" : ""}{fmt(u.floristPerDay)}</div>}
+                </td>
+                <td className="font-bold">{u.paybackDays !== null ? days(u.paybackDays) : <span className="font-normal text-muted">{u.cost === null ? "—" : "회수 불가"}</span>}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
+        <Note>
+          모두 1단계씩 올릴 때의 값입니다. 하루 수익 + = 추천을 다시 계산한 순수익 차이 ÷ 채집 일수 + 늘어난 금 가루로 더 만드는 황금 요리 매출
+          + 커피·플로리스트 탭의 하루 수익 차이(괭이 강화의 두더지 확률, 원두 행운, 이슬 탐색, 바리스타·플로리스트 스킬).
+          금 가루는 보유량과 상관없이, 지금 가장 많이 만드는 황금 요리 가격으로 매깁니다. 지금 입력한 시세·재료·스태미나 그대로 매일 반복한다고 봅니다.
+          ‘회수 불가’는 지금 조건에서 수익이 늘지 않는 것(재료 부족, 씨앗이 이미 남음, 만들 요리가 없음 등). 스킬 포인트는 G로 바꿀 수 없어 비용에 넣지 않았습니다.
+        </Note>
       </Box>
     </div>
   );
