@@ -1,6 +1,6 @@
 import { coffeePlan, floristPlan, BEAN_LUCK, COFFEE_MATERIALS, COFFEE_SKILLS, DEW_FIND, FLORIST_MATERIALS, FLORIST_SKILLS, GRADES, INSTANT, STARS } from "@/lib/barista";
 import { STAMINA_PER_GATHER } from "@/lib/data";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { HOW_COFFEE, HOW_FLORIST } from "./HowItWorks";
 import { LevelCard, MiniField, StatCard, type Update } from "./InputPanels";
 import { Box, Label, Note, NumberInput, Select, Table, fmt } from "./ui";
@@ -184,5 +184,32 @@ export function FloristPanel({ inp, update }: Props) {
         </Box>
       </div>
     </div>
+  );
+}
+
+/** 플리마켓: 64개(1셋)·96개(1.5셋)·개당 가격 중 하나를 넣으면 나머지를 계산한다 */
+const FLEA_SIZES = [
+  { n: 64, label: "64개 (1셋)" },
+  { n: 96, label: "96개 (1.5셋)" },
+  { n: 1, label: "개당" },
+];
+
+export function FleaPanel() {
+  // 마지막으로 입력한 칸만 기억하고, 다른 칸은 그 값에서 비례로 계산 (입력한 칸이 반올림으로 바뀌지 않게)
+  const [src, setSrc] = useState<{ n: number; price: number | null }>({ n: 64, price: null });
+  const unit = src.price === null ? null : src.price / src.n;
+  const shown = (n: number) => (n === src.n ? src.price : unit === null ? null : n === 1 ? Math.round(unit * 100) / 100 : Math.round(unit * n));
+  return (
+    <Box title="플리마켓 가격 계산" right="1셋 = 64개" className="max-w-2xl">
+      <div className="grid gap-3 px-4 pb-4 sm:grid-cols-3">
+        {FLEA_SIZES.map(({ n, label }) => (
+          <MiniField key={n} label={n === src.n && src.price !== null ? `${label} · 입력한 값` : label}>
+            <NumberInput label={`${label} 가격`} className="w-full" placeholder="가격 (G)"
+              step={n === 1 ? 0.01 : 1} value={shown(n)} onChange={(v) => setSrc({ n, price: v })} />
+          </MiniField>
+        ))}
+      </div>
+      <Note>아무 칸에나 가격을 넣으면 나머지 칸이 같은 개당 가격으로 계산됩니다. 96개 = 64개 가격 × 1.5. 64·96개는 1 G 단위로, 개당은 소수 둘째 자리까지 반올림합니다.</Note>
+    </Box>
   );
 }
