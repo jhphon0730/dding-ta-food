@@ -1,4 +1,4 @@
-import { UPGRADE_ENGRAVES, cropYield, gatherStats, saleMultiplier, seasonInfo, upgradeOptions, type Inputs, type UpgradeEngraveId, type UpgradePrices } from "@/lib/calc";
+import { UPGRADE_ENGRAVES, cropYield, gatherStats, saleMultiplier, seasonInfo, seedBackTable, upgradeOptions, type Inputs, type UpgradeEngraveId, type UpgradePrices } from "@/lib/calc";
 import { CROPS, CROPS_PER_BASE, DISHES, ENGRAVE_STONES, ENGRAVES, HOE, INGREDIENT_GROUPS, SKILLS, STAMINA_PER_GATHER, type EngraveId, type EngraveStoneId, type SkillId } from "@/lib/data";
 import { Fragment, useMemo, type ReactNode } from "react";
 import { HOW_ITEMS, HOW_PRICES, HOW_SEEDS, HOW_SKILLS, HOW_UPGRADES } from "./HowItWorks";
@@ -191,6 +191,7 @@ const dateLabel = (d: Date) => `${d.getMonth() + 1}월 ${d.getDate()}일 03:00`;
 
 export function SeedsPanel({ inp, update }: Props) {
   const season = seasonInfo(new Date());
+  const seedBack = useMemo(() => seedBackTable(inp), [inp]);
   return (
     <div className="space-y-4">
       <Box title="씨앗·베이스 보유량" right="베이스 1개 = 작물 8개" info={HOW_SEEDS}>
@@ -241,6 +242,24 @@ export function SeedsPanel({ inp, update }: Props) {
           </StatCard>
         </div>
       </Box>
+      <Box title="씨앗은 덤이야 하루 기대값" right={`하루 캐는 씨앗 ${fmt(seedBack.seedsPerDay)}개를 모두 심고 수확`}>
+        <Table head={["레벨", "확률", "하루 덤 씨앗", "하루 수확 횟수", "하루 수익 +"]}>
+          {seedBack.rows.map((r) => (
+            <tr key={r.lv} className={r.lv === inp.skills.seedBack ? "bg-emerald-500/[0.08] font-bold" : ""}>
+              <td className="whitespace-nowrap">{r.lv === 0 ? "미습득" : `LV${r.lv}`}{r.lv === inp.skills.seedBack && " (지금)"}</td>
+              <td>{r.pct}%</td>
+              <td>{r.extraSeeds.toFixed(1)}</td>
+              <td>{fmt(r.harvests)}</td>
+              <td className={r.gainPerDay > 0.5 ? "text-success" : "text-muted"}>{r.gainPerDay > 0.5 ? `+${fmt(r.gainPerDay)}` : "0"}</td>
+            </tr>
+          ))}
+        </Table>
+        <Note>
+          마을에서 세레니티 작물(토마토·양파·마늘)을 수확할 때마다 확률로 씨앗 1개가 나오고, 그 씨앗도 다시 심는다고 봅니다.
+          덤 씨앗 = 하루 씨앗 × 확률 ÷ (1 − 확률). 하루 수익 + = 그 레벨로 추천을 다시 계산한 순수익 차이 ÷ 채집 일수(스킬 없을 때 대비, 금 가루는 충분하다고 봄).
+          씨앗이 남는 상황(요리 시세·재료·금 가루가 먼저 막힘)이면 덤 씨앗이 있어도 수익은 늘지 않습니다.
+        </Note>
+      </Box>
     </div>
   );
 }
@@ -253,6 +272,7 @@ const skillOption: Record<SkillId, (lv: number) => string> = {
   fireHoe: (lv) => `${SKILLS.fireHoe.pct[lv]}% 확률 베이스 ${SKILLS.fireHoe.n[lv]}개`,
   gift: (lv) => `${SKILLS.gift.pct[lv]}% 확률 씨앗 ${SKILLS.gift.n[lv]}개`,
   harvest: (lv) => `${SKILLS.harvest.pct[lv]}% 확률 작물 ${SKILLS.harvest.n[lv]}개`,
+  seedBack: (lv) => `${SKILLS.seedBack.pct[lv]}% 확률 씨앗 ${SKILLS.seedBack.n[lv]}개`,
   giant: (lv) => `대왕 작물 ${SKILLS.giant.pct[lv]}%`,
 };
 const skillHint: Record<SkillId, string> = {
@@ -261,6 +281,7 @@ const skillHint: Record<SkillId, string> = {
   fireHoe: "세레니티 채집 시 베이스 추가 드롭",
   gift: "세레니티 채집 시 씨앗 추가 드롭",
   harvest: "마을 수확 시 작물 추가 드롭",
+  seedBack: "마을 수확 시 세레니티 씨앗 드롭",
   giant: "마을 수확 시 7배 드롭",
 };
 const engraveOption: Record<EngraveId, (lv: number) => string> = {

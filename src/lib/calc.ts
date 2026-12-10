@@ -52,7 +52,7 @@ const zeroCrops = (): Record<CropId, number> => ({ tomato: 0, onion: 0, garlic: 
 
 export function defaultInputs(): Inputs {
   return {
-    skills: { money: 0, pot: 0, fireHoe: 0, gift: 0, harvest: 0, giant: 0 },
+    skills: { money: 0, pot: 0, fireHoe: 0, gift: 0, harvest: 0, seedBack: 0, giant: 0 },
     hoe: 1,
     engraves: { seedLuck: 0, cropBox: 0, roulette: 0, goldFind: 0 },
     potBonus: true,
@@ -80,13 +80,17 @@ export function defaultInputs(): Inputs {
 
 const pct = (v: number) => v / 100;
 
-/** 씨앗 1개를 마을 경작지에 심어 수확할 때 나오는 작물 수의 기대값 */
+/** 씨앗 1개를 마을 경작지에 심어 수확할 때 나오는 작물 수의 기대값 (씨앗은 덤이야로 돌아오는 씨앗까지 다시 심은 값) */
 export function cropYield(crop: CropId, skills: Inputs["skills"]): number {
   const avg = CROPS.find((c) => c.id === crop)!.avgDrop;
   const giant = pct(SKILLS.giant.pct[skills.giant]);
   const h = SKILLS.harvest;
   // 대왕 작물은 일반 수확을 대체하고 7배를 드롭한다고 가정
-  return avg * (1 - giant + giant * GIANT_MULTIPLIER) + pct(h.pct[skills.harvest]) * h.n[skills.harvest];
+  const once = avg * (1 - giant + giant * GIANT_MULTIPLIER) + pct(h.pct[skills.harvest]) * h.n[skills.harvest];
+  // 수확마다 씨앗이 p개 돌아와 다시 심으면 씨앗 1개로 1 + p + p² + … = 1 ÷ (1 − p)번 수확.
+  // shortcut: 돌아오는 씨앗을 수확한 작물과 같은 종류로 봄, 종류가 랜덤이라고 확인되면 작물 간 배분으로 바꿀 것
+  const back = pct(SKILLS.seedBack.pct[skills.seedBack]) * SKILLS.seedBack.n[skills.seedBack];
+  return once / (1 - back);
 }
 
 /** 세레니티에서 씨앗을 캘 때의 기대값 (채집 1회 기준과 씨앗 1개 기준) */
@@ -502,4 +506,29 @@ export function upgradeOptions(inp: Inputs): Upgrade[] {
 
   // 회수 기간이 짧은 순, 회수 불가·비용 모름은 뒤로 (하루 수익 큰 순)
   return out.sort((a, b) => (a.paybackDays ?? Infinity) - (b.paybackDays ?? Infinity) || b.gainPerDay - a.gainPerDay);
+}
+
+/**
+ * 씨앗은 덤이야 레벨별 하루 기대값. 하루에 캐는 씨앗(스태미나 ÷ 5 × 채집 1번 씨앗)을 전부 마을에 심고 수확하며,
+ * 돌아온 씨앗도 다시 심는다고 본다: 덤 씨앗 = 하루 씨앗 × p ÷ (1 − p), 수확 횟수 = 하루 씨앗 ÷ (1 − p).
+ * 하루 수익 + = 그 레벨로 추천을 다시 계산한 순수익 − 스킬 없을 때 순수익, ÷ 채집 일수 (업그레이드 탭과 같은 방식)
+ */
+export function seedBackTable(inp: Inputs) {
+  const flat = { ...structuredClone(inp), goldDust: null }; // 금 가루는 업그레이드 탭처럼 보유량을 보지 않음
+  const seedsPerDay = (inp.staminaPerDay / STAMINA_PER_GATHER) * gatherStats(inp).seedsPerGather;
+  const netAt = (lv: number) => recommend({ ...flat, skills: { ...flat.skills, seedBack: lv } }).totals.net;
+  const base = netAt(0);
+  const sk = SKILLS.seedBack;
+  return {
+    seedsPerDay,
+    rows: sk.pct.map((p, lv) => {
+      const back = (p / 100) * sk.n[lv];
+      return {
+        lv, pct: p,
+        extraSeeds: (seedsPerDay * back) / (1 - back),
+        harvests: seedsPerDay / (1 - back),
+        gainPerDay: lv === 0 || inp.seasonDays <= 0 ? 0 : (netAt(lv) - base) / inp.seasonDays,
+      };
+    }),
+  };
 }

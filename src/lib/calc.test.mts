@@ -1,7 +1,7 @@
 // 실행: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cropYield, defaultInputs, recommend, saleMultiplier, seasonInfo, upgradeOptions, type Inputs } from "./calc.ts";
+import { cropYield, defaultInputs, recommend, saleMultiplier, seasonInfo, seedBackTable, upgradeOptions, type Inputs } from "./calc.ts";
 import { CROPS, CROPS_PER_BASE, DISHES } from "./data.ts";
 import { exportInputs, normalizeInputs } from "./storage.ts";
 
@@ -350,4 +350,28 @@ test("업그레이드: 커피·플로리스트 스킬·각인과 괭이 두더�
   near(intro.gainPerDay, intro.floristPerDay); // 요리 수익은 그대로
   // 각인석 가격도 새 각인에 따로 있다
   assert.deepEqual(inp.upgradePrices.stones.beanLuck, { rough: null, neat: null, fine: null });
+});
+
+test("씨앗은 덤이야: 돌아온 씨앗을 다시 심어 씨앗 1개당 수확량 ÷ (1 − 확률)", () => {
+  const s = defaultInputs().skills;
+  const base = cropYield("tomato", s);
+  near(cropYield("tomato", { ...s, seedBack: 10 }), base / 0.85); // LV10 15% (패치 후)
+  near(cropYield("tomato", { ...s, seedBack: 8 }), base / 0.91); // LV8 9%
+  // 업그레이드 후보에 들어가고, 씨앗이 모자란 상황에서는 수익이 는다
+  const inp = userScenario();
+  inp.skills.seedBack = 9;
+  const up = upgradeOptions(inp).find((u) => u.name === "씨앗은 덤이야 LV9 → LV10")!;
+  near(up.cost!, 7e6 + 150 * 2 * 11_250);
+  assert.ok(up.gainPerDay > 0, "씨앗이 모자라면 덜 캐도 되므로 수익이 늘어야 함");
+});
+
+test("씨앗은 덤이야 하루 기대값: 캔 씨앗을 모두 심고 돌아온 씨앗도 다시 심음", () => {
+  const inp = userScenario();
+  const t = seedBackTable(inp);
+  near(t.seedsPerDay, (inp.staminaPerDay / 5) * 5); // 9강 채집 1번 씨앗 5개
+  const lv10 = t.rows[10];
+  near(lv10.extraSeeds, t.seedsPerDay * 0.15 / 0.85);
+  near(lv10.harvests, t.seedsPerDay + lv10.extraSeeds);
+  assert.equal(t.rows[0].gainPerDay, 0);
+  assert.ok(lv10.gainPerDay > t.rows[1].gainPerDay && t.rows[1].gainPerDay >= 0);
 });
