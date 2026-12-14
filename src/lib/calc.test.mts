@@ -375,3 +375,14 @@ test("씨앗은 덤이야 하루 기대값: 캔 씨앗을 모두 심고 돌아�
   assert.equal(t.rows[0].gainPerDay, 0);
   assert.ok(lv10.gainPerDay > t.rows[1].gainPerDay && t.rows[1].gainPerDay >= 0);
 });
+
+test("플리마켓: 재고를 1회 거래 개수씩 팔고 수수료 5%를 뺀다", async () => {
+  const { fleaSale, normalizeFleaItems } = await import("./flea.ts");
+  const glass = fleaSale({ name: "유리", size: 96, price: 3300, stock: 8934 });
+  assert.equal(glass.trades, 93); // 93 × 96 = 8,928
+  assert.equal(glass.left, 6);
+  assert.equal(glass.gross, 93 * 3300);
+  assert.ok(Math.abs(glass.net - 93 * 3135) < 1e-6);
+  assert.equal(fleaSale({ name: "자갈", size: 64, price: null, stock: 640 }).gross, 0);
+  assert.deepEqual(normalizeFleaItems("bad"), [{ name: "", size: 64, price: null, stock: 0 }]);
+});

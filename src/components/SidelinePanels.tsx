@@ -1,9 +1,10 @@
 import { coffeePlan, floristPlan, BEAN_LUCK, COFFEE_MATERIALS, COFFEE_SKILLS, DEW_FIND, FLORIST_MATERIALS, FLORIST_SKILLS, GRADES, INSTANT, STARS } from "@/lib/barista";
 import { STAMINA_PER_GATHER } from "@/lib/data";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { FLEA_FEE, defaultFleaItems, fleaSale, normalizeFleaItems, type FleaItem } from "@/lib/flea";
 import { HOW_COFFEE, HOW_FLORIST } from "./HowItWorks";
 import { LevelCard, MiniField, StatCard, type Update } from "./InputPanels";
-import { Box, Label, Note, NumberInput, Select, Table, fmt } from "./ui";
+import { Box, Label, Note, NumberInput, Segmented, Select, Table, fmt, stacks } from "./ui";
 import type { Inputs } from "@/lib/calc";
 
 type Props = { inp: Inputs; update: Update };
@@ -195,6 +196,15 @@ const FLEA_SIZES = [
 ];
 
 export function FleaPanel() {
+  return (
+    <div className="grid gap-4">
+      <FleaPriceBox />
+      <FleaStockBox />
+    </div>
+  );
+}
+
+function FleaPriceBox() {
   // 마지막으로 입력한 칸만 기억하고, 다른 칸은 그 값에서 비례로 계산 (입력한 칸이 반올림으로 바뀌지 않게)
   const [src, setSrc] = useState<{ n: number; price: number | null }>({ n: 64, price: null });
   const unit = src.price === null ? null : src.price / src.n;
@@ -210,6 +220,84 @@ export function FleaPanel() {
         ))}
       </div>
       <Note>아무 칸에나 가격을 넣으면 나머지 칸이 같은 개당 가격으로 계산됩니다. 96개 = 64개 가격 × 1.5. 64·96개는 1 G 단위로, 개당은 소수 둘째 자리까지 반올림합니다.</Note>
+    </Box>
+  );
+}
+
+const FLEA_KEY = "ddingta-flea-v1";
+
+function loadFlea() {
+  try {
+    return normalizeFleaItems(JSON.parse(localStorage.getItem(FLEA_KEY) ?? "null"));
+  } catch {
+    return defaultFleaItems();
+  }
+}
+
+/** 물건별 1회 거래 개수·가격·총 재고 → 재고를 다 팔았을 때 판매 수익과 수수료 뺀 수익 */
+function FleaStockBox() {
+  // localStorage는 브라우저에만 있으므로 마운트 후 읽는다 (null = 아직 안 읽음, 그 전엔 저장하지 않음)
+  const [items, setItems] = useState<FleaItem[] | null>(null);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => setItems(loadFlea()), []);
+  useEffect(() => { if (items) localStorage.setItem(FLEA_KEY, JSON.stringify(items)); }, [items]);
+  if (!items) return null;
+
+  const set = (i: number, patch: Partial<FleaItem>) => setItems(items.map((it, j) => (j === i ? { ...it, ...patch } : it)));
+  const sales = items.map(fleaSale);
+  const sum = (k: "gross" | "net") => sales.reduce((a, s) => a + s[k], 0);
+  return (
+    <Box title="재고 다 팔면 얼마?" right={`수수료 ${FLEA_FEE * 100}%`}>
+      <Table
+        head={["물건", "1회 거래 개수", "1회 거래 가격 (G)", "총 재고 (개)", "거래 횟수", "예상 판매 수익", "수수료 제외 수익", ""]}
+        foot={
+          <tr className="whitespace-nowrap">
+            <td>합계</td><td /><td /><td /><td />
+            <td>{fmt(sum("gross"))} G</td>
+            <td className="text-success">{fmt(sum("net"))} G</td>
+            <td />
+          </tr>
+        }
+      >
+        {items.map((it, i) => {
+          const s = sales[i];
+          return (
+            <tr key={i} className="whitespace-nowrap">
+              <td>
+                <input aria-label="물건 이름" placeholder="예: 유리" value={it.name} onChange={(e) => set(i, { name: e.target.value })}
+                  className="w-28 rounded-lg border border-line bg-field px-2.5 py-1.5 focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/20" />
+              </td>
+              <td>
+                <Segmented label="1회 거래 개수" className="ml-auto w-28" value={String(it.size)} onChange={(v) => set(i, { size: Number(v) })}
+                  options={[["64", "64개"], ["96", "96개"]] as const} />
+              </td>
+              <td><NumberInput label="1회 거래 가격" className="w-28" placeholder="가격" value={it.price} onChange={(v) => set(i, { price: v })} /></td>
+              <td>
+                <NumberInput label="총 재고" className="w-28" value={it.stock} onChange={(v) => set(i, { stock: Math.floor(v ?? 0) })} />
+                <div className="mt-0.5 text-[11px] text-muted">{stacks(it.stock)}</div>
+              </td>
+              <td>
+                {fmt(s.trades)}회
+                {s.left > 0 && <div className="text-[11px] text-muted">남는 {fmt(s.left)}개</div>}
+              </td>
+              <td>{fmt(s.gross)} G</td>
+              <td className="text-success">{fmt(s.net)} G</td>
+              <td>
+                <button type="button" aria-label="물건 삭제" className="text-muted hover:text-fg"
+                  onClick={() => setItems(items.length > 1 ? items.filter((_, j) => j !== i) : defaultFleaItems())}>✕</button>
+              </td>
+            </tr>
+          );
+        })}
+      </Table>
+      <div className="px-4 pb-3">
+        <button type="button" className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-muted hover:text-fg"
+          onClick={() => setItems([...items, ...defaultFleaItems()])}>+ 물건 추가</button>
+      </div>
+      <Note>
+        거래 횟수 = 총 재고 ÷ 1회 거래 개수 (나머지는 한 번 거래를 못 채워 빼고 셈). 예상 판매 수익 = 거래 횟수 × 1회 거래 가격,
+        수수료 제외 수익 = 판매 수익 × {100 - FLEA_FEE * 100}% (거래마다 {FLEA_FEE * 100}%를 떼고 금고에 들어옴). 입력한 물건 목록은 이 브라우저에 저장됩니다.
+      </Note>
     </Box>
   );
 }
