@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { defaultInputs, recommend, seasonInfo, type Inputs } from "@/lib/calc";
 import { exportInputs, normalizeInputs } from "@/lib/storage";
 import { CROPS, DISHES, INGREDIENTS } from "@/lib/data";
+import { ChristmasPanel } from "./ChristmasPanel";
 import { ItemsPanel, PricesPanel, SeedsPanel, SkillsPanel, UpgradePanel, type Update } from "./InputPanels";
 import { Results } from "./Results";
 import { CoffeePanel, FleaPanel, FloristPanel } from "./SidelinePanels";
@@ -41,7 +42,10 @@ async function readFile(file: File): Promise<Inputs | null> {
   }
 }
 
-type Tab = "prices" | "items" | "seeds" | "skills" | "upgrades" | "coffee" | "florist" | "flea";
+type Tab = "prices" | "items" | "seeds" | "skills" | "upgrades" | "coffee" | "florist" | "flea" | "xmas";
+
+/** 계산 결과 없이 화면 전체를 쓰는 탭 */
+const WIDE_TABS: Tab[] = ["coffee", "florist", "flea", "xmas"];
 
 export default function Calculator() {
   const [inp, setInp] = useState<Inputs | null>(null);
@@ -74,6 +78,7 @@ export default function Calculator() {
     { id: "coffee", icon: "☕", name: "커피" },
     { id: "florist", icon: "🌸", name: "플로리스트" },
     { id: "flea", icon: "🏷️", name: "플리마켓" },
+    { id: "xmas", icon: "🎄", name: "크리스마스" },
   ];
   const season = seasonInfo(new Date());
   const day = (d: Date) => `${d.getMonth() + 1}월 ${d.getDate()}일`;
@@ -82,15 +87,15 @@ export default function Calculator() {
     <>
       <header className="sticky top-0 z-10 border-b border-line bg-canvas/80 backdrop-blur">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-          <div className="mr-auto shrink-0 leading-tight lg:mr-0">
+          <div className="mr-auto shrink-0 leading-tight">
             <div className="flex items-center gap-2">
               <span className="text-base font-extrabold">띵타 요리</span>
               <span className="rounded-md border border-rose-500/30 bg-rose-500/10 px-1.5 font-mono text-[10px] font-bold text-rose-600">v0.3</span>
             </div>
             <div className="text-[11px] text-muted">비공식 계산기</div>
           </div>
-          {/* 좁은 화면에서는 탭이 버튼들 아래 한 줄을 통째로 쓴다 */}
-          <nav className="order-last flex w-full gap-1 overflow-x-auto lg:order-none lg:mx-auto lg:w-auto" aria-label="입력">
+          {/* 탭이 많아 로고·버튼 아래 한 줄을 통째로 쓴다 */}
+          <nav className="order-last flex w-full gap-1 overflow-x-auto" aria-label="입력">
             {tabs.map((t) => (
               <button
                 key={t.id}
@@ -162,7 +167,8 @@ export default function Calculator() {
         {tab === "coffee" && <CoffeePanel inp={inp} update={update} />}
         {tab === "florist" && <FloristPanel inp={inp} update={update} />}
         {tab === "flea" && <FleaPanel />}
-        {tab !== "coffee" && tab !== "florist" && tab !== "flea" && <div className="grid gap-6 xl:grid-cols-2">
+        {tab === "xmas" && <ChristmasPanel />}
+        {!WIDE_TABS.includes(tab) && <div className="grid gap-6 xl:grid-cols-2">
           <div className="min-w-0">
             {tab === "prices" && <PricesPanel inp={inp} update={update} />}
             {tab === "items" && <ItemsPanel inp={inp} update={update} />}

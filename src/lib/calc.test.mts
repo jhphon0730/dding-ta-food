@@ -386,3 +386,21 @@ test("플리마켓: 재고를 1회 거래 개수씩 팔고 수수료 5%를 뺀�
   assert.equal(fleaSale({ name: "자갈", size: 64, price: null, stock: 640 }).gross, 0);
   assert.deepEqual(normalizeFleaItems("bad"), [{ name: "", size: 64, price: null, stock: 0 }]);
 });
+
+test("크리스마스: 일일 체크는 오전 3시에 풀리고 특별 진행은 남는다", async () => {
+  const { XMAS_BOX, XMAS_DAILY, XMAS_MUST, XMAS_SPECIAL, normalizeXmas } = await import("./christmas.ts");
+  const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m);
+  const saved = { ...normalizeXmas(null, at(16, 18)), daily: ["claw"], special: { "must-badge": 1, contest: 3, invest: 99, yeti: "x", 없음: 1 } };
+  assert.deepEqual(normalizeXmas(saved, at(17, 2, 59)).daily, ["claw"]); // 새벽 3시 전은 아직 같은 날
+  const next = normalizeXmas(saved, at(17, 3));
+  assert.deepEqual(next.daily, []);
+  assert.equal(next.special.contest, 3);
+  assert.equal(next.special["must-badge"], 1); // 필수 획득 체크도 남음
+  assert.equal(new Set([...XMAS_SPECIAL, ...XMAS_MUST].map((q) => q.id)).size, 16); // 같은 저장 칸을 쓰므로 id가 겹치면 안 됨
+  assert.equal(next.special.invest, 1); // 목표를 넘지 않음
+  assert.equal(next.special.yeti, 0);
+  assert.ok(!("없음" in next.special));
+  assert.deepEqual(normalizeXmas("bad", at(16, 18)).daily, []);
+  assert.deepEqual([XMAS_DAILY.length, XMAS_SPECIAL.length], [10, 13]);
+  assert.ok(Math.abs(XMAS_BOX.reduce((a, [, p]) => a + p, 0) - 100) < 1e-9); // 위키 확률표를 빠짐없이 옮겼는지
+});
