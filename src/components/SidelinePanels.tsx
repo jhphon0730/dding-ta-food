@@ -1,4 +1,4 @@
-import { coffeePlan, floristPlan, BEAN_LUCK, COFFEE_MATERIALS, COFFEE_SKILLS, DEW_FIND, FLORIST_MATERIALS, FLORIST_SKILLS, GRADES, INSTANT, STARS } from "@/lib/barista";
+import { coffeePlan, cosmeticBatch, floristPlan, flowerKey, BEAN_LUCK, COFFEE_MATERIALS, COFFEE_SKILLS, DEW_FIND, FLORIST_MATERIALS, FLORIST_SKILLS, GRADES, INSTANT, STARS } from "@/lib/barista";
 import { STAMINA_PER_GATHER } from "@/lib/data";
 import { useEffect, useMemo, useState } from "react";
 import { FLEA_FEE, defaultFleaItems, fleaSale, normalizeFleaItems, type FleaItem } from "@/lib/flea";
@@ -127,12 +127,67 @@ export function CoffeePanel({ inp, update }: Props) {
   );
 }
 
+/** 가진 꽃의 종류·별·개수 → 향장품 재료 수와 수익 */
+function CosmeticBox({ inp, update }: Props) {
+  const b = useMemo(() => cosmeticBatch(inp), [inp]);
+  const lv = inp.florist.beauty;
+  const materials = Object.entries(b.materials);
+  return (
+    <Box title="향장품 제작 계산" className="xl:col-span-2"
+      right={`${FLORIST_SKILLS.beauty.name} ${lv ? `LV${lv} · 판매가 +${FLORIST_SKILLS.beauty.v[lv]}%` : "미습득"}`}>
+      <div className="grid items-start gap-x-6 xl:grid-cols-2">
+        <div className="min-w-0">
+          <Table head={["꽃 → 향장품", ...STARS.map((s) => `${s.name} (개)`), "순수익"]}>
+            {b.rows.map((r) => (
+              <tr key={r.flower}>
+                <td className="whitespace-nowrap">
+                  <div className="font-semibold">{r.flower}</div>
+                  <div className="text-[11px] text-muted">{r.name}</div>
+                </td>
+                {STARS.map((s, i) => {
+                  const k = flowerKey(r.flower, i);
+                  return (
+                    <td key={k}>
+                      <NumberInput label={`${k} 개수`} className="w-16" placeholder="0" value={inp.flowers[k] || null}
+                        onChange={(v) => update((d) => { d.flowers[k] = Math.floor(v ?? 0); })} />
+                    </td>
+                  );
+                })}
+                <td className={r.net < 0 ? "text-danger" : r.net > 0 ? "text-success" : "text-muted"}>{fmt(r.net)}</td>
+              </tr>
+            ))}
+          </Table>
+          <Note>가진 꽃을 종류와 별에 맞춰 개수로 넣으세요. 꽃 1개로 같은 별의 향장품 1개를 만듭니다.</Note>
+        </div>
+        <div className="min-w-0">
+          <Total label={`향장품 ${fmt(b.total.count)}개 순수익`} value={b.total.net}>
+            판매가 {fmt(b.total.revenue)} G − 재료비 {fmt(b.total.material)} G · 꽃 그대로 팔면 {fmt(b.total.raw)} G
+          </Total>
+          {materials.length > 0 && (
+            <Table head={["필요한 재료", "개수", "재료비 (G)"]}>
+              {materials.map(([m, n]) => (
+                <tr key={m} className="whitespace-nowrap">
+                  <td className="font-semibold">{m}</td>
+                  <td>{fmt(n)}개{n >= 64 && <div className="text-[11px] text-muted">{stacks(n)}</div>}</td>
+                  <td>{fmt(n * inp.materials[m])}</td>
+                </tr>
+              ))}
+            </Table>
+          )}
+          <Note>재료비는 아래 ‘부재료 가격’에 넣은 값으로 계산합니다. 0이면 직접 캐는 재료로 봅니다.</Note>
+        </div>
+      </div>
+    </Box>
+  );
+}
+
 export function FloristPanel({ inp, update }: Props) {
   const p = useMemo(() => floristPlan(inp), [inp]);
   const f = inp.florist;
   const set = (k: keyof Inputs["florist"]) => (v: number) => update((s) => { s.florist[k] = v; });
   return (
     <div className="grid gap-6 xl:grid-cols-2">
+      <CosmeticBox inp={inp} update={update} />
       <div className="min-w-0 space-y-4">
         <GatherBox inp={inp} update={update}>
           <StatCard icon="💧" label="하루 향기로운 이슬" hint={`채집당 ${p.dewPct.toFixed(1)}% · 꽃 ${p.flowers.toFixed(2)}송이`}>

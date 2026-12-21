@@ -1,7 +1,7 @@
 // 실행: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cropYield, defaultInputs, recommend, saleMultiplier, seasonInfo, seedBackTable, upgradeOptions, type Inputs } from "./calc.ts";
+import { cropYield, defaultInputs, farmPlan, harvestOnce, recommend, saleMultiplier, seasonInfo, seedBackTable, upgradeOptions, type Inputs } from "./calc.ts";
 import { CROPS, CROPS_PER_BASE, DISHES } from "./data.ts";
 import { exportInputs, normalizeInputs } from "./storage.ts";
 
@@ -39,6 +39,40 @@ test("씨앗당 수확량은 사용자가 쓰던 값(2.9 / 2.25 / 3.55)과 같�
   near(cropYield("tomato", s), 2.9);
   near(cropYield("onion", s), 2.25);
   near(cropYield("garlic", s), 3.55);
+});
+
+test("수확 1회 평균·분산은 나올 수 있는 모든 경우를 더한 값과 같다", () => {
+  const s = userScenario().skills; // 대왕 5%, 풍년 10% × 3개
+  for (const c of CROPS) {
+    const [min, max] = c.drop;
+    const cases: [value: number, p: number][] = [];
+    for (const [a, b, p] of [[min, max, 0.95], [min * 7, max * 7, 0.05]]) {
+      for (let v = a; v <= b; v++) for (const [bonus, q] of [[0, 0.9], [3, 0.1]]) cases.push([v + bonus, (p * q) / (b - a + 1)]);
+    }
+    const mean = cases.reduce((t, [v, p]) => t + v * p, 0);
+    near(harvestOnce(c.id, s).mean, mean);
+    near(harvestOnce(c.id, s).variance, cases.reduce((t, [v, p]) => t + (v - mean) ** 2 * p, 0));
+  }
+});
+
+test("경작지: 요리가 딱 떨어지게 나누고 남는 칸은 요리 1개분보다 적다", () => {
+  const inp = userScenario();
+  // 라자냐 1개 = 8/2.9 + 8/2.25 + 8/3.55 = 8.57칸 → 400칸이면 46개
+  const r = farmPlan(inp);
+  assert.deepEqual([r.count, r.spare, ...r.crops.map((c) => c.plots)], [46, 5, 127, 164, 104]);
+  assert.deepEqual(farmPlan({ ...inp, skills: { ...inp.skills, seedBack: 10 } }), r); // 덤 씨앗은 이번 수확량을 바꾸지 않음
+  for (const d of DISHES) {
+    for (let farmPlots = 0; farmPlots <= 500; farmPlots++) {
+      const p = farmPlan({ ...inp, farmDish: d.name, farmPlots });
+      assert.equal(p.crops.reduce((t, c) => t + c.plots, 0) + p.spare, farmPlots);
+      assert.ok(p.count >= 0 && p.spare >= 0 && (p.count > 0) === (farmPlots >= p.minPlots), `${d.name} ${farmPlots}`);
+      for (const c of p.crops) {
+        const extra = c.plots * c.mean - c.bases * CROPS_PER_BASE; // 평균 수확에서 남는 작물은 1칸 수확분보다 적다
+        assert.ok(extra > -1e-6 && extra < c.mean, `${d.name} ${farmPlots} ${c.name} ${extra}`);
+      }
+      assert.ok(p.spare < p.minPlots, `${d.name} ${farmPlots} 남는 칸 ${p.spare}`);
+    }
+  }
 });
 
 test("판매 배율은 스킬 곱연산", () => {
@@ -168,9 +202,11 @@ test("덮어씌울 파일의 잘못된 값은 버리고 기본값으로 채운�
       skills: { money: 3, pot: 1.5, giant: 100 },
       prices: { "토마토 라자냐": 4000, "없는 요리": 1 },
       items: { "코코넛": { owned: 64, bid: "x", selfSupply: true }, "없는 재료": { owned: 1 } },
-      evil: "<script>",
+      evil: "<script>", farmPlots: 400.7, farmDish: "없는 요리",
     },
   });
+  assert.equal(back.farmPlots, 400);
+  assert.equal(back.farmDish, d.farmDish);
   assert.equal(back.staminaPerDay, d.staminaPerDay);
   assert.equal(back.hoe, d.hoe);
   assert.equal(back.sellMode, d.sellMode);
@@ -324,6 +360,27 @@ test("플로리스트: 이슬 → 꽃 → 향장품", async () => {
   const back = normalizeInputs({ ...inp, florist: { intro: 9, scent: 5, beauty: 0, dewFind: 4 } });
   assert.equal(back.florist.intro, 0);
   assert.equal(back.materials["네더 사마귀 블록"], 10_000);
+});
+
+test("향장품 제작: 꽃 종류·별·개수로 재료 수와 수익을 더한다", async () => {
+  const { cosmeticBatch } = await import("./barista.ts");
+  const inp = defaultInputs();
+  assert.deepEqual(cosmeticBatch(inp).materials, {});
+  inp.florist.beauty = 5; // +5%
+  inp.materials["뒤틀린 균"] = 100;
+  inp.flowers["아쿠아네타 ★"] = 3;
+  inp.flowers["크리스텔라 ★★★"] = 2;
+  const b = cosmeticBatch(inp);
+  assert.deepEqual(b.materials, {
+    "네더 사마귀 블록": 3 * 32 + 2 * 64, "뒤틀린 균": 3 * 8 + 2 * 24, 데이지: 3 * 6, 유리병: 3 + 2, 선애기별꽃: 2 * 12,
+  });
+  assert.equal(b.total.count, 5);
+  near(b.total.revenue, (3 * 108_000 + 2 * 1_080_000) * 1.05);
+  near(b.total.material, 72 * 100);
+  near(b.total.net, b.total.revenue - b.total.material);
+  assert.equal(b.total.raw, 3 * 50_000 + 2 * 500_000);
+  const back = normalizeInputs({ flowers: { "아쿠아네타 ★": 2.5, "벨라로제 ★": -1, "없는 꽃 ★": 3 } });
+  assert.deepEqual(back.flowers, { ...defaultInputs().flowers, "아쿠아네타 ★": 2 });
 });
 
 test("업그레이드: 커피·플로리스트 스킬·각인과 괭이 두더지 확률", async () => {

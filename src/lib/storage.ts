@@ -1,6 +1,6 @@
 import { defaultInputs, type Inputs } from "./calc.ts";
 import { SIDELINE_LEVELS } from "./barista.ts";
-import { ENGRAVES, HOE, SKILLS, type EngraveId, type SkillId } from "./data.ts";
+import { DISHES, ENGRAVES, HOE, SKILLS, type EngraveId, type SkillId } from "./data.ts";
 
 export const EXPORT_APP = "ddingta-food-cal";
 
@@ -48,6 +48,9 @@ export function normalizeInputs(raw: unknown): Inputs {
     for (const [k, max] of Object.entries(maxes)) if (!level(o[k], max)) o[k] = (d[group] as Record<string, number>)[k];
   }
   if (!level(out.hoe, HOE.seedDrop.length, 1)) out.hoe = d.hoe;
+  out.farmPlots = Math.floor(out.farmPlots);
+  for (const k of Object.keys(out.flowers)) out.flowers[k] = Math.floor(out.flowers[k]);
+  if (!DISHES.some((x) => x.name === out.farmDish)) out.farmDish = d.farmDish;
   out.seasonDays = d.seasonDays; // 시즌 일수는 그날 날짜로 다시 계산
   return out;
 }

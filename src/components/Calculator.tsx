@@ -5,6 +5,7 @@ import { defaultInputs, recommend, seasonInfo, type Inputs } from "@/lib/calc";
 import { exportInputs, normalizeInputs } from "@/lib/storage";
 import { CROPS, DISHES, INGREDIENTS } from "@/lib/data";
 import { ChristmasPanel } from "./ChristmasPanel";
+import { FarmPanel } from "./FarmPanel";
 import { ItemsPanel, PricesPanel, SeedsPanel, SkillsPanel, UpgradePanel, type Update } from "./InputPanels";
 import { Results } from "./Results";
 import { CoffeePanel, FleaPanel, FloristPanel } from "./SidelinePanels";
@@ -42,10 +43,10 @@ async function readFile(file: File): Promise<Inputs | null> {
   }
 }
 
-type Tab = "prices" | "items" | "seeds" | "skills" | "upgrades" | "coffee" | "florist" | "flea" | "xmas";
+type Tab = "prices" | "items" | "seeds" | "farm" | "skills" | "upgrades" | "coffee" | "florist" | "flea" | "xmas";
 
 /** 계산 결과 없이 화면 전체를 쓰는 탭 */
-const WIDE_TABS: Tab[] = ["coffee", "florist", "flea", "xmas"];
+const WIDE_TABS: Tab[] = ["farm", "coffee", "florist", "flea", "xmas"];
 
 export default function Calculator() {
   const [inp, setInp] = useState<Inputs | null>(null);
@@ -73,6 +74,7 @@ export default function Calculator() {
     { id: "prices", icon: "🍳", name: "요리 시세", count: DISHES.filter((d) => inp.prices[d.name]).length },
     { id: "items", icon: "🧺", name: "재료", count: INGREDIENTS.filter((n) => inp.items[n].owned > 0).length },
     { id: "seeds", icon: "🌱", name: "씨앗·베이스", count: CROPS.reduce((s, c) => s + inp.seeds[c.id], 0) },
+    { id: "farm", icon: "🚜", name: "경작지" },
     { id: "skills", icon: "⚒️", name: "전문가·도구" },
     { id: "upgrades", icon: "📈", name: "업그레이드" },
     { id: "coffee", icon: "☕", name: "커피" },
@@ -164,6 +166,7 @@ export default function Calculator() {
           </div>
         </section>
 
+        {tab === "farm" && <FarmPanel inp={inp} update={update} />}
         {tab === "coffee" && <CoffeePanel inp={inp} update={update} />}
         {tab === "florist" && <FloristPanel inp={inp} update={update} />}
         {tab === "flea" && <FleaPanel />}

@@ -82,6 +82,8 @@ export const COSMETICS = [
   { name: "벨라로제 퍼퓸", flower: "벨라로제", fungus: "진홍빛 균", herb: "양귀비", extra: ["자홍색 염료", 1] },
   { name: "크리스텔라 오일", flower: "크리스텔라", fungus: "뒤틀린 균", herb: "선애기별꽃", extra: ["유리병", 1] },
 ] as const;
+/** 보유 꽃 입력 칸의 키. 예: "아쿠아네타 ★★" */
+export const flowerKey = (flower: string, star: number) => `${flower} ${STARS[star].name}`;
 export const NETHER_WART_BLOCK = "네더 사마귀 블록";
 
 const uniq = (a: string[]) => [...new Set(a)];
@@ -101,6 +103,7 @@ export type SidelineInputs = {
   barista: { price: number; slots: number; pro: number; beanLuck: number };
   florist: { intro: number; scent: number; beauty: number; dewFind: number };
   materials: Record<string, number>; // 부재료 1개 가격 (G)
+  flowers: Record<string, number>; // 향장품으로 만들 꽃 개수 (키: flowerKey)
 };
 
 export function defaultSideline(): SidelineInputs {
@@ -108,6 +111,7 @@ export function defaultSideline(): SidelineInputs {
     barista: { price: 0, slots: 0, pro: 0, beanLuck: 0 },
     florist: { intro: 0, scent: 0, beauty: 0, dewFind: 0 },
     materials: { ...MATERIAL_DEFAULTS },
+    flowers: Object.fromEntries(COSMETICS.flatMap((x) => STARS.map((_, i) => [flowerKey(x.flower, i), 0]))),
   };
 }
 
@@ -202,4 +206,26 @@ export function floristPlan(inp: Inputs) {
   const perFlower = STARS.reduce((s, st, i) => s + (st.pct / 100) * rows.reduce((t, r) => t + r.stars[i].best, 0) / rows.length, 0);
   const rawPerFlower = STARS.reduce((s, st) => s + (st.pct / 100) * st.flower, 0);
   return { gathers, dewPct, dew, injections, flowers, mult, rows, perFlower, rawPerFlower, total: flowers * perFlower };
+}
+
+/** 입력한 꽃을 모두 향장품으로 만들 때 필요한 재료 수와 수익 */
+export function cosmeticBatch(inp: Inputs) {
+  const materials: Record<string, number> = {};
+  const total = { count: 0, revenue: 0, material: 0, net: 0, raw: 0 }; // raw = 꽃 그대로 팔 때
+  const rows = floristPlan(inp).rows.map((x) => {
+    let net = 0;
+    x.stars.forEach((s, i) => {
+      const n = inp.flowers[flowerKey(x.flower, i)];
+      if (!n) return;
+      for (const [m, q] of Object.entries(cosmeticRecipe(x, i))) materials[m] = (materials[m] ?? 0) + q * n;
+      net += s.net * n;
+      total.count += n;
+      total.revenue += s.cosmetic * n;
+      total.material += s.material * n;
+      total.raw += s.flower * n;
+    });
+    total.net += net;
+    return { name: x.name, flower: x.flower, net };
+  });
+  return { rows, materials, total };
 }

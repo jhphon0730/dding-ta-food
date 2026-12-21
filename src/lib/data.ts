@@ -2,11 +2,11 @@
 
 export type CropId = "tomato" | "onion" | "garlic";
 
-// avgDrop: 마을 경작지 수확 1회 평균 드롭 (위키 범위의 중간값: 토마토 1~3, 양파 1~2, 마늘 1~4)
-export const CROPS: { id: CropId; name: string; avgDrop: number }[] = [
-  { id: "tomato", name: "토마토", avgDrop: 2 },
-  { id: "onion", name: "양파", avgDrop: 1.5 },
-  { id: "garlic", name: "마늘", avgDrop: 2.5 },
+// drop: 마을 경작지 수확 1회 드롭 범위 (위키). 평균은 중간값
+export const CROPS: { id: CropId; name: string; drop: [min: number, max: number] }[] = [
+  { id: "tomato", name: "토마토", drop: [1, 3] },
+  { id: "onion", name: "양파", drop: [1, 2] },
+  { id: "garlic", name: "마늘", drop: [1, 4] },
 ];
 
 export const CROPS_PER_BASE = 8;

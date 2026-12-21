@@ -32,6 +32,8 @@ export type Inputs = {
   prices: Record<string, number | null>; // 황금 요리 현재 시세, null = 만들지 않음
   items: Record<string, ItemInput>;
   upgradePrices: UpgradePrices;
+  farmPlots: number; // 경작지 탭: 심을 수 있는 칸 수
+  farmDish: string; // 경작지 탭: 오늘 할 요리
 } & SidelineInputs; // 커피·향장품 탭 (barista.ts)
 
 /** 업그레이드 재료 1개 가격 (G). null = 모름. 루비는 거래 불가라 가격이 없고 개수만 따로 센다 */
@@ -74,23 +76,66 @@ export function defaultInputs(): Inputs {
       abilityStone: 11_250, // 코룸·리프톤·세렌트 주괴 로니 매도가 합 (docs/cooking-data.md 8.0)
       stones: Object.fromEntries(Object.keys(UPGRADE_ENGRAVES).map((id) => [id, { rough: null, neat: null, fine: null }])) as UpgradePrices["stones"],
     },
+    farmPlots: 400,
+    farmDish: "토마토 라자냐",
     ...defaultSideline(),
   };
 }
 
 const pct = (v: number) => v / 100;
 
+/** 경작지 1칸을 한 번 수확할 때 나오는 작물 수의 평균과 분산 (칸마다 독립시행) */
+export function harvestOnce(crop: CropId, skills: Inputs["skills"]) {
+  const [min, max] = CROPS.find((c) => c.id === crop)!.drop;
+  // min~max가 같은 확률로 나올 때 [평균, 제곱의 평균]
+  const uniform = (a: number, b: number) => { const m = (a + b) / 2; return [m, m * m + ((b - a + 1) ** 2 - 1) / 12]; };
+  const [avg, sq] = uniform(min, max);
+  // 대왕 작물은 드롭 범위 자체가 7배(토마토 1~3 → 7~21)가 되고, 풍년 추가분에는 7배가 붙지 않는다 (공식 답변, 2026-12-21)
+  const [giantAvg, giantSq] = uniform(min * GIANT_MULTIPLIER, max * GIANT_MULTIPLIER);
+  const giant = pct(SKILLS.giant.pct[skills.giant]);
+  const p = pct(SKILLS.harvest.pct[skills.harvest]);
+  const n = SKILLS.harvest.n[skills.harvest];
+  const drop = avg * (1 - giant) + giantAvg * giant;
+  return { mean: drop + p * n, variance: sq * (1 - giant) + giantSq * giant - drop ** 2 + p * (1 - p) * n * n };
+}
+
 /** 씨앗 1개를 마을 경작지에 심어 수확할 때 나오는 작물 수의 기대값 (씨앗은 덤이야로 돌아오는 씨앗까지 다시 심은 값) */
 export function cropYield(crop: CropId, skills: Inputs["skills"]): number {
-  const avg = CROPS.find((c) => c.id === crop)!.avgDrop;
-  const giant = pct(SKILLS.giant.pct[skills.giant]);
-  const h = SKILLS.harvest;
-  // 대왕 작물은 일반 수확을 대체하고 7배를 드롭한다고 가정
-  const once = avg * (1 - giant + giant * GIANT_MULTIPLIER) + pct(h.pct[skills.harvest]) * h.n[skills.harvest];
+  const once = harvestOnce(crop, skills).mean;
   // 수확마다 씨앗이 p개 돌아와 다시 심으면 씨앗 1개로 1 + p + p² + … = 1 ÷ (1 − p)번 수확.
   // shortcut: 돌아오는 씨앗을 수확한 작물과 같은 종류로 봄, 종류가 랜덤이라고 확인되면 작물 간 배분으로 바꿀 것
   const back = pct(SKILLS.seedBack.pct[skills.seedBack]) * SKILLS.seedBack.n[skills.seedBack];
   return once / (1 - back);
+}
+
+/**
+ * 경작지 칸을 요리의 베이스 비율에 맞게 작물별로 나눈다 (수확 1회, 평균 수확량 기준).
+ * 요리가 딱 떨어지는 만큼만 심고, 요리 1개분이 안 되는 칸은 spare로 남긴다
+ */
+export function farmPlan(inp: Inputs) {
+  const dish = DISHES.find((d) => d.name === inp.farmDish)!;
+  const crops = CROPS.filter((c) => dish.bases[c.id]).map((c) => {
+    const { mean, variance } = harvestOnce(c.id, inp.skills);
+    return { ...c, mean, variance, perDish: dish.bases[c.id]!, plotsPerDish: (dish.bases[c.id]! * CROPS_PER_BASE) / mean };
+  });
+  const plotsFor = (count: number) => crops.map((c) => Math.ceil(count * c.plotsPerDish - 1e-9));
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+  let count = Math.floor(inp.farmPlots / sum(crops.map((c) => c.plotsPerDish)) + 1e-9);
+  while (sum(plotsFor(count)) > inp.farmPlots) count--; // 작물마다 올림한 칸 때문에 넘치면 하나 줄임
+  const plots = plotsFor(count);
+  return {
+    count,
+    spare: inp.farmPlots - sum(plots),
+    minPlots: sum(plotsFor(1)),
+    crops: crops.map((c, i) => {
+      const sd = Math.sqrt(plots[i] * c.variance);
+      return {
+        id: c.id, name: c.name, baseDrop: (c.drop[0] + c.drop[1]) / 2, mean: c.mean, plots: plots[i], bases: count * c.perDish,
+        // 평균 ± 표준편차: 세 번 수확하면 두 번쯤 이 안에 들어온다
+        low: Math.max(0, (plots[i] * c.mean - sd) / CROPS_PER_BASE), high: (plots[i] * c.mean + sd) / CROPS_PER_BASE,
+      };
+    }),
+  };
 }
 
 /** 세레니티에서 씨앗을 캘 때의 기대값 (채집 1회 기준과 씨앗 1개 기준) */
