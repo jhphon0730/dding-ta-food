@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { FLEA_FEE, defaultFleaItems, fleaSale, normalizeFleaItems, withFee, type FleaItem } from "@/lib/flea";
 import { HOW_COFFEE, HOW_FLORIST } from "./HowItWorks";
 import { LevelCard, MiniField, StatCard, type Update } from "./InputPanels";
-import { BOX, Box, Label, Note, NumberInput, Segmented, Select, StackInput, Table, fmt, stacks } from "./ui";
+import { BOX, Box, Label, Note, NumberInput, Segmented, Select, Table, fmt, stacks } from "./ui";
 import type { Inputs } from "@/lib/calc";
 
 type Props = { inp: Inputs; update: Update };
@@ -308,7 +308,7 @@ function FleaStockBox() {
   return (
     <Box title="재고 다 팔면 얼마?" right={`수수료 ${FLEA_FEE * 100}%`}>
       <Table
-        head={["물건", "1회 거래 개수", "1회 거래 가격 (G)", "총 재고", "거래 횟수", "예상 판매 수익", "수수료 제외 수익", ""]}
+        head={["물건", "1회 거래 개수", "1회 거래 가격 (G)", "총 재고 (개)", "거래 횟수", "예상 판매 수익", "수수료 제외 수익", ""]}
         foot={
           <tr className="whitespace-nowrap">
             <td>합계</td><td /><td /><td /><td />
@@ -332,8 +332,8 @@ function FleaStockBox() {
               </td>
               <td><NumberInput label="1회 거래 가격" className="w-28" placeholder="가격" value={it.price} onChange={(v) => set(i, { price: v })} /></td>
               <td>
-                <div className="ml-auto w-60"><StackInput box label="총 재고" value={it.stock} onChange={(v) => set(i, { stock: v })} /></div>
-                <div className="mt-0.5 text-[11px] text-muted">총 {fmt(it.stock)}개</div>
+                <NumberInput label="총 재고" className="w-28" value={it.stock} onChange={(v) => set(i, { stock: Math.floor(v ?? 0) })} />
+                <div className="mt-0.5 text-[11px] text-muted">{stacks(it.stock)}</div>
               </td>
               <td>
                 {fmt(s.trades)}회
