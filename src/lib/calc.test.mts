@@ -362,6 +362,38 @@ test("플로리스트: 이슬 → 꽃 → 향장품", async () => {
   assert.equal(back.materials["네더 사마귀 블록"], 10_000);
 });
 
+test("보유 이슬: 스킬을 반영한 기대 수익과 지금 피울 수 있는 꽃", async () => {
+  const { dewPlan, floristPlan } = await import("./barista.ts");
+  const inp = defaultInputs();
+  assert.equal(dewPlan(inp).total, 0);
+  inp.dewOwned = 100;
+  near(dewPlan(inp).flowers, 10); // 기본 10회
+  inp.florist = { intro: 0, scent: 5, beauty: 10, dewFind: 0 }; // 주입 5회, 판매가 +50%. 입문이 없어도 가진 이슬은 계산
+  const d = dewPlan(inp);
+  near(d.flowers, 20);
+  near(d.total, 20 * ((0.7 * 108_000 + 0.27 * 270_000 + 0.03 * 1_080_000) * 1.5 - 50 / 5));
+  near(d.total / d.flowers, floristPlan(inp).perFlower);
+  // 지금 피울 수 있는 꽃 = 5종 × E[내림(X ÷ 5)], X ~ 이항분포(n, 20%)를 직접 더한 값과 같다
+  for (const n of [0, 4, 5, 12, 100]) {
+    let p = 0.8 ** n, expected = 0;
+    for (let k = 0; k <= n; k++) { expected += p * Math.floor(k / 5); p *= ((n - k) / (k + 1)) * 0.25; }
+    near(dewPlan({ ...inp, dewOwned: n }).now, 5 * expected);
+  }
+  near(dewPlan({ ...inp, dewOwned: 1e9 }).now, (1e9 - 5 * 2) / 5); // 큰 값도 바로 계산, 종류마다 평균 2개 남음
+  // 종류가 정해진 이슬은 그 꽃에만 쓴다: 7개 → 1송이, 4개 → 0송이 (주입 5회)
+  const typed = { ...inp, dewOwned: 0, dewTyped: { ...inp.dewTyped, "촉촉한 이슬": 7, "매혹적인 이슬": 4 } };
+  const t = dewPlan(typed);
+  assert.deepEqual(t.types.map((x) => x.now), [1, 0, 0, 0, 0]);
+  near(t.flowers, 11 / 5);
+  const star = (0.7 * 108_000 + 0.27 * 270_000 + 0.03 * 1_080_000) * 1.5;
+  near(t.total, (7 / 5) * star + (4 / 5) * (star - 50)); // 염료 50 G는 벨라로제에만
+  // 향기로운 이슬 1개를 더하면 20%로 매혹적인 이슬이 5개가 된다
+  near(dewPlan({ ...typed, dewOwned: 1 }).now, 1.2);
+  assert.equal(normalizeInputs({ dewTyped: { "촉촉한 이슬": 3.9, "없는 이슬": 5 } }).dewTyped["촉촉한 이슬"], 3);
+  assert.equal(normalizeInputs({ dewOwned: 12.7 }).dewOwned, 12);
+  assert.equal(normalizeInputs({ dewOwned: -3 }).dewOwned, 0);
+});
+
 test("향장품 제작: 꽃 종류·별·개수로 재료 수와 수익을 더한다", async () => {
   const { cosmeticBatch } = await import("./barista.ts");
   const inp = defaultInputs();

@@ -1,4 +1,4 @@
-import { coffeePlan, cosmeticBatch, floristPlan, flowerKey, BEAN_LUCK, COFFEE_MATERIALS, COFFEE_SKILLS, DEW_FIND, FLORIST_MATERIALS, FLORIST_SKILLS, GRADES, INSTANT, STARS } from "@/lib/barista";
+import { coffeePlan, cosmeticBatch, dewPlan, floristPlan, flowerKey, BEAN_LUCK, COFFEE_MATERIALS, COFFEE_SKILLS, DEW_FIND, FLORIST_MATERIALS, FLORIST_SKILLS, GRADES, INSTANT, STARS } from "@/lib/barista";
 import { STAMINA_PER_GATHER } from "@/lib/data";
 import { useEffect, useMemo, useState } from "react";
 import { FLEA_FEE, defaultFleaItems, fleaSale, normalizeFleaItems, withFee, type FleaItem } from "@/lib/flea";
@@ -127,6 +127,61 @@ export function CoffeePanel({ inp, update }: Props) {
   );
 }
 
+/** 보유한 이슬 개수 → 향장품 기대 수익 */
+function DewBox({ inp, update }: Props) {
+  const d = useMemo(() => dewPlan(inp), [inp]);
+  const { scent, beauty } = inp.florist;
+  return (
+    <Box title="보유 이슬 기대 수익" className="xl:col-span-2" right="아래 플로리스트 스킬 반영">
+      <div className="grid items-start gap-x-6 xl:grid-cols-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap gap-2 px-5 pb-2">
+            <Label tone={scent ? "success" : "default"}>{FLORIST_SKILLS.scent.name} {scent ? `LV${scent}` : "미습득"} · 꽃 1송이 = 이슬 {d.injections}개</Label>
+            <Label tone={beauty ? "success" : "default"}>{FLORIST_SKILLS.beauty.name} {beauty ? `LV${beauty}` : "미습득"} · 판매가 +{FLORIST_SKILLS.beauty.v[beauty]}%</Label>
+          </div>
+          <Table head={["이슬", "보유 (개)", "지금 피울 꽃", "기대 수익"]}>
+            <tr>
+              <td>
+                <div className="font-semibold">향기로운 이슬</div>
+                <div className="text-[11px] text-muted">종류를 안 정한 이슬 · 아래 5종에 20%씩</div>
+              </td>
+              <td>
+                <NumberInput label="향기로운 이슬 개수" className="w-20" placeholder="0" value={inp.dewOwned || null}
+                  onChange={(v) => update((s) => { s.dewOwned = Math.floor(v ?? 0); })} />
+              </td>
+              <td /><td />
+            </tr>
+            {d.types.map((t) => (
+              <tr key={t.dew} className="whitespace-nowrap">
+                <td>
+                  <div className="font-semibold">{t.dew}</div>
+                  <div className="text-[11px] text-muted">{t.flower}</div>
+                </td>
+                <td>
+                  <NumberInput label={`${t.dew} 개수`} className="w-20" placeholder="0" value={inp.dewTyped[t.dew] || null}
+                    onChange={(v) => update((s) => { s.dewTyped[t.dew] = Math.floor(v ?? 0); })} />
+                </td>
+                <td>{t.now.toFixed(1)}송이</td>
+                <td className={t.total > 0 ? "text-success" : "text-muted"}>{fmt(t.total)}</td>
+              </tr>
+            ))}
+          </Table>
+        </div>
+        <div className="min-w-0">
+          <Total label="향장품 기대 수익 (재료비 뺀 값)" value={d.total}>
+            꽃 {d.flowers.toFixed(1)}송이{d.flowers > 0 && <> × 1송이 평균 {fmt(d.total / d.flowers)} G</>}
+            {d.flowers > 0 && <div>지금 바로 피울 수 있는 꽃은 평균 {d.now.toFixed(1)}송이 = {fmt(d.nowTotal)} G</div>}
+          </Total>
+          <Note>
+            1송이 평균은 별 확률({STARS.map((s) => `${s.name} ${s.pct}%`).join(" · ")})로 계산합니다. 같은 종류의 이슬끼리만 한 꽃에 쓰여서
+            지금 바로 피울 수 있는 꽃은 더 적습니다. 기대 수익은 남은 이슬도 다음에 모은 이슬과 합쳐 다 쓴다고 본 값입니다.
+          </Note>
+        </div>
+      </div>
+    </Box>
+  );
+}
+
 /** 가진 꽃의 종류·별·개수 → 향장품 재료 수와 수익 */
 function CosmeticBox({ inp, update }: Props) {
   const b = useMemo(() => cosmeticBatch(inp), [inp]);
@@ -187,6 +242,7 @@ export function FloristPanel({ inp, update }: Props) {
   const set = (k: keyof Inputs["florist"]) => (v: number) => update((s) => { s.florist[k] = v; });
   return (
     <div className="grid gap-6 xl:grid-cols-2">
+      <DewBox inp={inp} update={update} />
       <CosmeticBox inp={inp} update={update} />
       <div className="min-w-0 space-y-4">
         <GatherBox inp={inp} update={update}>

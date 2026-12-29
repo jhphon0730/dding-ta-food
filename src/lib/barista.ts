@@ -76,11 +76,11 @@ export const STARS = [
 ];
 /** 이슬 5종이 각 20%라 꽃·향장품도 5종이 고르게 나온다 */
 export const COSMETICS = [
-  { name: "아쿠아네타 앰플", flower: "아쿠아네타", fungus: "뒤틀린 균", herb: "데이지", extra: ["유리병", 1] },
-  { name: "루밀리아 디퓨저", flower: "루밀리아", fungus: "뒤틀린 균", herb: "수레국화", extra: ["막대기", 2] },
-  { name: "솔라리스티 캔들", flower: "솔라리스티", fungus: "진홍빛 균", herb: "민들레", extra: ["초", 1] },
-  { name: "벨라로제 퍼퓸", flower: "벨라로제", fungus: "진홍빛 균", herb: "양귀비", extra: ["자홍색 염료", 1] },
-  { name: "크리스텔라 오일", flower: "크리스텔라", fungus: "뒤틀린 균", herb: "선애기별꽃", extra: ["유리병", 1] },
+  { name: "아쿠아네타 앰플", flower: "아쿠아네타", dew: "촉촉한 이슬", fungus: "뒤틀린 균", herb: "데이지", extra: ["유리병", 1] },
+  { name: "루밀리아 디퓨저", flower: "루밀리아", dew: "신비로운 이슬", fungus: "뒤틀린 균", herb: "수레국화", extra: ["막대기", 2] },
+  { name: "솔라리스티 캔들", flower: "솔라리스티", dew: "따스한 이슬", fungus: "진홍빛 균", herb: "민들레", extra: ["초", 1] },
+  { name: "벨라로제 퍼퓸", flower: "벨라로제", dew: "매혹적인 이슬", fungus: "진홍빛 균", herb: "양귀비", extra: ["자홍색 염료", 1] },
+  { name: "크리스텔라 오일", flower: "크리스텔라", dew: "투명한 이슬", fungus: "뒤틀린 균", herb: "선애기별꽃", extra: ["유리병", 1] },
 ] as const;
 /** 보유 꽃 입력 칸의 키. 예: "아쿠아네타 ★★" */
 export const flowerKey = (flower: string, star: number) => `${flower} ${STARS[star].name}`;
@@ -103,6 +103,8 @@ export type SidelineInputs = {
   barista: { price: number; slots: number; pro: number; beanLuck: number };
   florist: { intro: number; scent: number; beauty: number; dewFind: number };
   materials: Record<string, number>; // 부재료 1개 가격 (G)
+  dewOwned: number; // 보유한 향기로운 이슬 (아직 종류를 안 정한 것)
+  dewTyped: Record<string, number>; // 종류가 정해진 이슬 (키: COSMETICS의 dew)
   flowers: Record<string, number>; // 향장품으로 만들 꽃 개수 (키: flowerKey)
 };
 
@@ -111,6 +113,8 @@ export function defaultSideline(): SidelineInputs {
     barista: { price: 0, slots: 0, pro: 0, beanLuck: 0 },
     florist: { intro: 0, scent: 0, beauty: 0, dewFind: 0 },
     materials: { ...MATERIAL_DEFAULTS },
+    dewOwned: 0,
+    dewTyped: Object.fromEntries(COSMETICS.map((x) => [x.dew, 0])),
     flowers: Object.fromEntries(COSMETICS.flatMap((x) => STARS.map((_, i) => [flowerKey(x.flower, i), 0]))),
   };
 }
@@ -206,6 +210,30 @@ export function floristPlan(inp: Inputs) {
   const perFlower = STARS.reduce((s, st, i) => s + (st.pct / 100) * rows.reduce((t, r) => t + r.stars[i].best, 0) / rows.length, 0);
   const rawPerFlower = STARS.reduce((s, st) => s + (st.pct / 100) * st.flower, 0);
   return { gathers, dewPct, dew, injections, flowers, mult, rows, perFlower, rawPerFlower, total: flowers * perFlower };
+}
+
+/**
+ * 보유한 이슬로 만들 향장품의 기대 수익 (재료비 뺀 값). 향기로운 이슬은 5종으로 20%씩 갈리고, 종류가 정해진 이슬은 그 꽃에만 쓴다.
+ * flowers = 이슬 ÷ 주입 횟수, now = 종류마다 남는 자투리를 뺀, 지금 바로 피울 수 있는 꽃의 평균
+ */
+export function dewPlan(inp: Inputs) {
+  const { injections, rows } = floristPlan(inp);
+  const share = 1 / COSMETICS.length;
+  const types = rows.map((x) => {
+    const typed = inp.dewTyped[x.dew];
+    // 이 종류 이슬 개수를 주입 횟수로 나눈 나머지의 확률 분포. 향기로운 이슬 2,000개면 이미 고르게 퍼져 더 돌려도 같다
+    let rest: number[] = Array.from({ length: injections }, (_, r) => (r === typed % injections ? 1 : 0));
+    for (let i = Math.min(inp.dewOwned, 2000); i > 0; i--) {
+      rest = rest.map((p, r) => p * (1 - share) + rest[(r + injections - 1) % injections] * share);
+    }
+    const dew = typed + inp.dewOwned * share;
+    const perFlower = STARS.reduce((s, st, i) => s + (st.pct / 100) * x.stars[i].best, 0);
+    const flowers = dew / injections;
+    const now = Math.max(0, (dew - rest.reduce((s, p, r) => s + p * r, 0)) / injections);
+    return { dew: x.dew, flower: x.flower, flowers, total: flowers * perFlower, now, nowTotal: now * perFlower };
+  });
+  const sum = (k: "flowers" | "total" | "now" | "nowTotal") => types.reduce((s, t) => s + t[k], 0);
+  return { injections, types, flowers: sum("flowers"), total: sum("total"), now: sum("now"), nowTotal: sum("nowTotal") };
 }
 
 /** 입력한 꽃을 모두 향장품으로 만들 때 필요한 재료 수와 수익 */

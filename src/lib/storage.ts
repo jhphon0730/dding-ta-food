@@ -49,7 +49,8 @@ export function normalizeInputs(raw: unknown): Inputs {
   }
   if (!level(out.hoe, HOE.seedDrop.length, 1)) out.hoe = d.hoe;
   out.farmPlots = Math.floor(out.farmPlots);
-  for (const k of Object.keys(out.flowers)) out.flowers[k] = Math.floor(out.flowers[k]);
+  out.dewOwned = Math.floor(out.dewOwned);
+  for (const o of [out.flowers, out.dewTyped]) for (const k of Object.keys(o)) o[k] = Math.floor(o[k]);
   if (!DISHES.some((x) => x.name === out.farmDish)) out.farmDish = d.farmDish;
   out.seasonDays = d.seasonDays; // 시즌 일수는 그날 날짜로 다시 계산
   return out;
