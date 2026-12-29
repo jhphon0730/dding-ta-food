@@ -1,5 +1,7 @@
 /** 플리마켓 판매 수수료: 거래마다 판매 가격의 5%를 떼고 금고에 들어온다 */
 export const FLEA_FEE = 0.05;
+/** 수수료를 떼고도 net 이상 받으려면 올려야 하는 가격 (1 G 단위 올림, 1e-6은 소수 오차로 1 G 더 올라가지 않게) */
+export const withFee = (net: number) => Math.ceil(net / (1 - FLEA_FEE) - 1e-6);
 
 /** size: 1회 거래 개수(64·96), price: 1회 거래 가격(G), stock: 총 재고(개) */
 export type FleaItem = { name: string; size: number; price: number | null; stock: number };

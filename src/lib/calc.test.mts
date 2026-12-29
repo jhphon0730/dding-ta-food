@@ -433,6 +433,13 @@ test("씨앗은 덤이야 하루 기대값: 캔 씨앗을 모두 심고 돌아�
   assert.ok(lv10.gainPerDay > t.rows[1].gainPerDay && t.rows[1].gainPerDay >= 0);
 });
 
+test("플리마켓: 수수료 포함 가격으로 팔면 한 상자 가격 이상이 남는다", async () => {
+  const { withFee } = await import("./flea.ts");
+  assert.equal(withFee(320_000 / 54), 6238); // 점토 1상자 32만 → 64개
+  assert.equal(withFee(320_000 / 36), 9357); // 96개
+  for (let g = 100; g <= 20_000; g += 100) assert.equal(withFee(g * 0.95), g); // 딱 떨어지면 1 G도 더 올리지 않음
+});
+
 test("플리마켓: 재고를 1회 거래 개수씩 팔고 수수료 5%를 뺀다", async () => {
   const { fleaSale, normalizeFleaItems } = await import("./flea.ts");
   const glass = fleaSale({ name: "유리", size: 96, price: 3300, stock: 8934 });

@@ -186,16 +186,24 @@ export function NumberInput({ value, onChange, placeholder, className = "w-24", 
   );
 }
 
-/** 개수를 셋(64개)과 낱개로 나눠 입력. 낱개에 64 이상을 넣으면 셋으로 올라간다 */
-export function StackInput({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+/** 큰 상자 1개 = 54칸 × 64개 */
+export const BOX = 54 * 64;
+
+/** 개수를 셋(64개)과 낱개로 나눠 입력. 낱개에 64 이상을 넣으면 셋으로 올라간다. box면 큰 상자 칸도 둔다 */
+export function StackInput({ value, onChange, label, box = false }: { value: number; onChange: (v: number) => void; label: string; box?: boolean }) {
   const n = Math.max(0, Math.floor(value));
-  const sets = Math.floor(n / 64);
+  const boxed = box ? n - (n % BOX) : 0; // 상자에 든 개수
+  const sets = Math.floor((n - boxed) / 64);
   const rest = n % 64;
   return (
     <div className="flex items-center gap-1 text-[11px] font-semibold text-muted">
-      <NumberInput label={`${label} 셋`} className="w-full min-w-0" value={sets} onChange={(v) => onChange(Math.floor(v ?? 0) * 64 + rest)} />
+      {box && <>
+        <NumberInput label={`${label} 상자`} className="w-full min-w-0" value={boxed / BOX} onChange={(v) => onChange(Math.floor(v ?? 0) * BOX + n - boxed)} />
+        <span>상자</span>
+      </>}
+      <NumberInput label={`${label} 셋`} className="w-full min-w-0" value={sets} onChange={(v) => onChange(boxed + Math.floor(v ?? 0) * 64 + rest)} />
       <span>셋</span>
-      <NumberInput label={`${label} 낱개`} className="w-full min-w-0" value={rest} onChange={(v) => onChange(sets * 64 + Math.floor(v ?? 0))} />
+      <NumberInput label={`${label} 낱개`} className="w-full min-w-0" value={rest} onChange={(v) => onChange(boxed + sets * 64 + Math.floor(v ?? 0))} />
       <span>개</span>
     </div>
   );

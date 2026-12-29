@@ -1,10 +1,10 @@
 import { coffeePlan, cosmeticBatch, floristPlan, flowerKey, BEAN_LUCK, COFFEE_MATERIALS, COFFEE_SKILLS, DEW_FIND, FLORIST_MATERIALS, FLORIST_SKILLS, GRADES, INSTANT, STARS } from "@/lib/barista";
 import { STAMINA_PER_GATHER } from "@/lib/data";
 import { useEffect, useMemo, useState } from "react";
-import { FLEA_FEE, defaultFleaItems, fleaSale, normalizeFleaItems, type FleaItem } from "@/lib/flea";
+import { FLEA_FEE, defaultFleaItems, fleaSale, normalizeFleaItems, withFee, type FleaItem } from "@/lib/flea";
 import { HOW_COFFEE, HOW_FLORIST } from "./HowItWorks";
 import { LevelCard, MiniField, StatCard, type Update } from "./InputPanels";
-import { Box, Label, Note, NumberInput, Segmented, Select, Table, fmt, stacks } from "./ui";
+import { BOX, Box, Label, Note, NumberInput, Segmented, Select, StackInput, Table, fmt, stacks } from "./ui";
 import type { Inputs } from "@/lib/calc";
 
 type Props = { inp: Inputs; update: Update };
@@ -243,8 +243,9 @@ export function FloristPanel({ inp, update }: Props) {
   );
 }
 
-/** 플리마켓: 64개(1셋)·96개(1.5셋)·개당 가격 중 하나를 넣으면 나머지를 계산한다 */
+/** 플리마켓: 1상자(54셋)·64개(1셋)·96개(1.5셋)·개당 가격 중 하나를 넣으면 나머지를 계산한다 */
 const FLEA_SIZES = [
+  { n: BOX, label: "1상자 (54셋)" },
   { n: 64, label: "64개 (1셋)" },
   { n: 96, label: "96개 (1.5셋)" },
   { n: 1, label: "개당" },
@@ -265,16 +266,19 @@ function FleaPriceBox() {
   const unit = src.price === null ? null : src.price / src.n;
   const shown = (n: number) => (n === src.n ? src.price : unit === null ? null : n === 1 ? Math.round(unit * 100) / 100 : Math.round(unit * n));
   return (
-    <Box title="플리마켓 가격 계산" right="1셋 = 64개" className="max-w-2xl">
-      <div className="grid gap-3 px-4 pb-4 sm:grid-cols-3">
+    <Box title="플리마켓 가격 계산" right="1상자 = 54셋 = 3,456개" className="max-w-3xl">
+      <div className="grid gap-3 px-4 pb-4 sm:grid-cols-4">
         {FLEA_SIZES.map(({ n, label }) => (
           <MiniField key={n} label={n === src.n && src.price !== null ? `${label} · 입력한 값` : label}>
             <NumberInput label={`${label} 가격`} className="w-full" placeholder="가격 (G)"
               step={n === 1 ? 0.01 : 1} value={shown(n)} onChange={(v) => setSrc({ n, price: v })} />
+            {(n === 64 || n === 96) && unit !== null && (
+              <span className="mt-1 block text-right text-xs text-muted">수수료 포함 <b className="font-mono text-success">{fmt(withFee(unit * n))}</b></span>
+            )}
           </MiniField>
         ))}
       </div>
-      <Note>아무 칸에나 가격을 넣으면 나머지 칸이 같은 개당 가격으로 계산됩니다. 96개 = 64개 가격 × 1.5. 64·96개는 1 G 단위로, 개당은 소수 둘째 자리까지 반올림합니다.</Note>
+      <Note>아무 칸에나 가격을 넣으면 나머지 칸이 같은 개당 가격으로 계산됩니다. 예: 1상자 가격을 넣으면 64개·96개를 얼마에 올려야 그 값이 되는지 나옵니다. 1상자 = 64개짜리 54번 = 96개짜리 36번 거래. 상자·64·96개는 1 G 단위로, 개당은 소수 둘째 자리까지 반올림합니다. ‘수수료 포함’ 가격에 올리면 수수료 {FLEA_FEE * 100}%를 떼고도 위 가격이 금고에 들어옵니다 (가격 ÷ {1 - FLEA_FEE}, 1 G 단위 올림).</Note>
     </Box>
   );
 }
@@ -304,7 +308,7 @@ function FleaStockBox() {
   return (
     <Box title="재고 다 팔면 얼마?" right={`수수료 ${FLEA_FEE * 100}%`}>
       <Table
-        head={["물건", "1회 거래 개수", "1회 거래 가격 (G)", "총 재고 (개)", "거래 횟수", "예상 판매 수익", "수수료 제외 수익", ""]}
+        head={["물건", "1회 거래 개수", "1회 거래 가격 (G)", "총 재고", "거래 횟수", "예상 판매 수익", "수수료 제외 수익", ""]}
         foot={
           <tr className="whitespace-nowrap">
             <td>합계</td><td /><td /><td /><td />
@@ -328,8 +332,8 @@ function FleaStockBox() {
               </td>
               <td><NumberInput label="1회 거래 가격" className="w-28" placeholder="가격" value={it.price} onChange={(v) => set(i, { price: v })} /></td>
               <td>
-                <NumberInput label="총 재고" className="w-28" value={it.stock} onChange={(v) => set(i, { stock: Math.floor(v ?? 0) })} />
-                <div className="mt-0.5 text-[11px] text-muted">{stacks(it.stock)}</div>
+                <div className="ml-auto w-60"><StackInput box label="총 재고" value={it.stock} onChange={(v) => set(i, { stock: v })} /></div>
+                <div className="mt-0.5 text-[11px] text-muted">총 {fmt(it.stock)}개</div>
               </td>
               <td>
                 {fmt(s.trades)}회
