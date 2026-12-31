@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { defaultInputs, recommend, seasonInfo, type Inputs } from "@/lib/calc";
 import { exportInputs, normalizeInputs } from "@/lib/storage";
 import { CROPS, DISHES, INGREDIENTS } from "@/lib/data";
-import { ChristmasPanel } from "./ChristmasPanel";
 import { FarmPanel } from "./FarmPanel";
 import { ItemsPanel, PricesPanel, SeedsPanel, SkillsPanel, UpgradePanel, type Update } from "./InputPanels";
 import { Results } from "./Results";
@@ -43,10 +42,10 @@ async function readFile(file: File): Promise<Inputs | null> {
   }
 }
 
-type Tab = "prices" | "items" | "seeds" | "farm" | "skills" | "upgrades" | "coffee" | "florist" | "flea" | "xmas";
+type Tab = "prices" | "items" | "seeds" | "farm" | "skills" | "upgrades" | "coffee" | "florist" | "flea";
 
 /** 계산 결과 없이 화면 전체를 쓰는 탭 */
-const WIDE_TABS: Tab[] = ["farm", "coffee", "florist", "flea", "xmas"];
+const WIDE_TABS: Tab[] = ["farm", "coffee", "florist", "flea"];
 
 export default function Calculator() {
   const [inp, setInp] = useState<Inputs | null>(null);
@@ -80,7 +79,6 @@ export default function Calculator() {
     { id: "coffee", icon: "☕", name: "커피" },
     { id: "florist", icon: "🌸", name: "플로리스트" },
     { id: "flea", icon: "🏷️", name: "플리마켓" },
-    { id: "xmas", icon: "🎄", name: "크리스마스" },
   ];
   const season = seasonInfo(new Date());
   const day = (d: Date) => `${d.getMonth() + 1}월 ${d.getDate()}일`;
@@ -170,7 +168,6 @@ export default function Calculator() {
         {tab === "coffee" && <CoffeePanel inp={inp} update={update} />}
         {tab === "florist" && <FloristPanel inp={inp} update={update} />}
         {tab === "flea" && <FleaPanel />}
-        {tab === "xmas" && <ChristmasPanel />}
         {!WIDE_TABS.includes(tab) && <div className="grid gap-6 xl:grid-cols-2">
           <div className="min-w-0">
             {tab === "prices" && <PricesPanel inp={inp} update={update} />}

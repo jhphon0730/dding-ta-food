@@ -73,7 +73,7 @@ export function defaultInputs(): Inputs {
     ),
     upgradePrices: {
       lifeLow: null, lifeMid: null, lifeHigh: null, contract: null,
-      abilityStone: 11_250, // 코룸·리프톤·세렌트 주괴 로니 매도가 합 (docs/cooking-data.md 8.0)
+      abilityStone: 11_250, // 코룸·리프톤·세렌트 주괴 로니 매도가 합 (docs/old/cooking-data.md 8.0)
       stones: Object.fromEntries(Object.keys(UPGRADE_ENGRAVES).map((id) => [id, { rough: null, neat: null, fine: null }])) as UpgradePrices["stones"],
     },
     farmPlots: 400,
@@ -189,7 +189,7 @@ export type DishPlan = {
   revenue: number;
   goldBulk: number; // 금 가루를 바로 쓰는 대량 제작 횟수
   edible: number; // 남는 개수는 식용 금 가루로 1개씩
-  goldDust: number; // 필요한 금 가루 (식용은 10개 단위로 올림)
+  goldDust: number; // 앞 요리에서 남은 식용 분량을 쓰고 새로 필요한 금 가루
 };
 
 export type ItemPlan = {
@@ -254,12 +254,25 @@ export function recommend(inp: Inputs): Result {
   const dishes = DISHES.filter((d) => (inp.prices[d.name] ?? 0) > 0);
   const variables = new Map<string, Coefficients>();
   const constraints = new Map<string, Constraint>();
+  const integers = CROPS.map((c) => `collect:${c.id}`);
 
   // 대량 제작 단위로만 만드는 요리는 변수 1 = 요리 bulk개 (금 가루 1개)
   const unit = (d: (typeof DISHES)[number]) => (inp.normalBulkOnly && d.tier === "노멀" ? d.bulk : 1);
   for (const d of dishes) {
     const k = unit(d);
-    const c: Record<string, number> = { profit: inp.prices[d.name]! * M * k, gold: k / d.bulk };
+    const c: Record<string, number> = { profit: inp.prices[d.name]! * M * k };
+    integers.push(`dish:${d.name}`);
+    if (inp.goldDust !== null) {
+      // 식용 단위로 합산. 노멀 13개를 한 묶음으로 만들 때만 3개를 절약한다.
+      c.edible = k === d.bulk ? EDIBLE_PER_GOLD : k;
+      if (k === 1 && d.bulk > EDIBLE_PER_GOLD) {
+        const bulk = `bulk:${d.name}`;
+        c[bulk] = -1;
+        variables.set(bulk, { [bulk]: d.bulk, edible: EDIBLE_PER_GOLD - d.bulk });
+        constraints.set(bulk, { max: 0 });
+        integers.push(bulk);
+      }
+    }
     for (const [crop, n] of Object.entries(d.bases)) c[`base:${crop}`] = n * k;
     for (const [item, n] of Object.entries(d.items)) c[`item:${item}`] = n * k;
     variables.set(`dish:${d.name}`, c);
@@ -292,10 +305,16 @@ export function recommend(inp: Inputs): Result {
     constraints.set(`base:${c.id}`, { max: inp.bases[c.id] });
   }
   constraints.set("collect", { max: collectCap });
-  if (inp.goldDust !== null) constraints.set("gold", { max: inp.goldDust });
+  if (inp.goldDust !== null) {
+    // 채집 기대량을 더한 뒤에도 금 가루는 온전한 1개 단위로만 쓴다.
+    variables.set("dust", { gold: 1, edible: -EDIBLE_PER_GOLD });
+    integers.push("dust");
+    constraints.set("edible", { max: 0 });
+    constraints.set("gold", { max: inp.goldDust });
+  }
 
   const sol = solve(
-    { direction: "maximize", objective: "profit", constraints, variables, integers: dishes.map((d) => `dish:${d.name}`) },
+    { direction: "maximize", objective: "profit", constraints, variables, integers },
     { timeout: 3000 },
   );
   const val = new Map(sol.variables);
@@ -304,6 +323,7 @@ export function recommend(inp: Inputs): Result {
 
   const counts = Object.fromEntries(dishes.map((d) => [d.name, ok ? Math.round(v(`dish:${d.name}`)) * unit(d) : 0]));
 
+  let edibleLeft = 0;
   const dishPlans: DishPlan[] = dishes
     .filter((d) => counts[d.name] > 0)
     .map((d) => {
@@ -311,9 +331,11 @@ export function recommend(inp: Inputs): Result {
       const unitRevenue = inp.prices[d.name]! * M;
       const goldBulk = Math.floor(count / d.bulk);
       const edible = count - goldBulk * d.bulk;
+      const converted = Math.ceil((edible - edibleLeft) / EDIBLE_PER_GOLD);
+      edibleLeft += converted * EDIBLE_PER_GOLD - edible;
       return {
         name: d.name, count, unitRevenue, revenue: unitRevenue * count,
-        goldBulk, edible, goldDust: goldBulk + Math.ceil(edible / EDIBLE_PER_GOLD),
+        goldBulk, edible, goldDust: goldBulk + converted,
       };
     });
 
@@ -345,7 +367,7 @@ export function recommend(inp: Inputs): Result {
 
   const cropPlans: CropPlan[] = CROPS.map((c) => {
     const basesNeeded = dishes.reduce((sum, d) => sum + counts[d.name] * (d.bases[c.id] ?? 0), 0);
-    const collect = Math.ceil(v(`collect:${c.id}`) - 1e-6);
+    const collect = Math.round(v(`collect:${c.id}`));
     return {
       crop: c.id, name: c.name, yieldPerSeed: yields[c.id], basesNeeded,
       ownedBasesUsed: Math.min(inp.bases[c.id], basesNeeded),

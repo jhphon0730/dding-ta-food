@@ -1,5 +1,5 @@
 // 2026 크리스마스 이벤트. 의뢰 목록은 사용자가 게임에서 옮긴 것, 보상·확률은 공식 위키,
-// 이벤트 참여 방법은 사용자가 카페 공지를 요약한 것 (docs/christmas-event.md)
+// 이벤트 참여 방법은 사용자가 카페 공지를 요약한 것 (docs/old/christmas-event.md)
 
 /** unit: 목표 단위 (기본 회) */
 export type Quest = { id: string; name: string; goal: number; unit?: string; how: string };

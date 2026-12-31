@@ -168,6 +168,54 @@ test("노멀 13개 단위 설정이면 식용 금 가루 없이 13의 배수로�
   assert.equal(off.goldDust, 3);
 });
 
+function limitedPlan() {
+  const inp = defaultInputs();
+  inp.staminaPerDay = 0;
+  inp.seasonDays = 1;
+  inp.goldDust = 1;
+  for (const item of Object.values(inp.items)) item.owned = 100;
+  return inp;
+}
+
+test("노멀 낱개는 금 가루당 10개, 대량은 13개까지 제작한다", () => {
+  const inp = limitedPlan();
+  inp.normalBulkOnly = false;
+  inp.prices["삼겹살 토마토 찌개"] = 1000;
+  for (const [available, expected] of [[11, 10], [12, 10], [13, 13], [24, 23]]) {
+    inp.bases.tomato = available * 2;
+    inp.goldDust = available > 13 ? 2 : 1;
+    const r = recommend(inp);
+    assert.equal(r.dishes[0].count, expected);
+    assert.equal(r.totals.goldNeeded, inp.goldDust);
+  }
+});
+
+test("서로 다른 요리의 식용 금 가루를 합쳐 한 번만 올림한다", () => {
+  const inp = limitedPlan();
+  inp.bases = { tomato: 10, onion: 10, garlic: 10 };
+  for (const [index, count] of [3, 4, 3].entries()) {
+    const dish = DISHES[9 + index];
+    inp.prices[dish.name] = 2000;
+    const unique = ["익힌 양 다리살", "치즈 조각", "익힌 소 갈비살"][index];
+    inp.items[unique].owned = count;
+  }
+  const r = recommend(inp);
+  assert.deepEqual(r.dishes.map((d) => d.edible), [3, 4, 3]);
+  assert.equal(r.totals.goldNeeded, 1);
+  assert.equal(r.dishes.reduce((sum, d) => sum + d.goldDust, 0), 1);
+});
+
+test("라자냐 1개에 필요한 씨앗 14개를 스태미나 65로 추천하지 않는다", () => {
+  const inp = limitedPlan();
+  inp.prices["토마토 라자냐"] = 2000;
+  for (const stamina of [65, 70]) {
+    inp.staminaPerDay = stamina;
+    const r = recommend(inp);
+    assert.equal(r.dishes[0]?.count ?? 0, stamina === 65 ? 0 : 1);
+    assert.ok(r.totals.stamina <= stamina);
+  }
+});
+
 test("채집 한도는 스태미나 ÷ 5 = 채집 횟수 기준이고 스킬은 채집 1번마다 터진다", () => {
   const inp = defaultInputs();
   inp.hoe = 9; // 채집 1번 씨앗 5개
@@ -234,7 +282,7 @@ test("추천 결과는 재료·씨앗 제약을 지킨다", () => {
     assert.ok(c.ownedBasesUsed + made >= c.basesNeeded - 1e-6, c.name);
     assert.ok(c.ownedSeedsUsed <= inp.seeds[c.crop], c.name);
   }
-  assert.ok(r.totals.collect <= r.totals.collectCap + CROPS.length); // 올림 오차
+  assert.ok(r.totals.collect <= r.totals.collectCap + 1e-6);
   console.log(r.dishes.map((d) => `${d.name} ${d.count}`).join(", "), "| 순수익", Math.round(r.totals.net));
 });
 

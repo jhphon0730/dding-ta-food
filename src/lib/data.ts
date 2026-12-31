@@ -1,4 +1,4 @@
-// 고정값: docs/cooking-data.md (띵타이쿤 공식 위키, 2026-12-01 확인). 커먼 요리는 제외.
+// 고정값: docs/old/cooking-data.md (띵타이쿤 공식 위키, 2026-12-01 확인). 커먼 요리는 제외.
 
 export type CropId = "tomato" | "onion" | "garlic";
 

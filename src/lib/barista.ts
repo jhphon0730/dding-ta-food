@@ -1,4 +1,4 @@
-// 바리스타(커피)·플로리스트(향장품) 데이터와 하루 수익 계산. 출처: docs/barista-florist-data.md
+// 바리스타(커피)·플로리스트(향장품) 데이터와 하루 수익 계산. 출처: docs/old/barista-florist-data.md
 import type { Inputs } from "./calc.ts";
 import { STAMINA_PER_GATHER } from "./data.ts";
 
